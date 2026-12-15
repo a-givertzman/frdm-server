@@ -5,7 +5,7 @@ mod domain;
 mod infrostructure;
 use std::{any::TypeId, fs, path::Path};
 use crossterm::event::{KeyEventKind, KeyEventState};
-use debugging::session::debug_session::{DebugSession, LogLevel};
+use debugging::session::{DebugSession, LogLevel};
 use egui::epaint::image;
 use opencv::{core::{Mat, MatTrait, MatTraitConst, Point2i, Rect, Size, Vec3b}, imgproc::{self, LineTypes}};
 use sal_core::{dbg::Dbg, error::Error};

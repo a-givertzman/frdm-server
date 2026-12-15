@@ -64,7 +64,7 @@ pub struct UiApp {
 //
 impl UiApp {
     pub fn new(
-        parent: impl Into<String>,
+        parent: impl AsRef<str>,
         path: impl  Into<String>,
         cc: &CreationContext,
         // renderDelay: Duration,
