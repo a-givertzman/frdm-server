@@ -1,8 +1,8 @@
 service Camera Camera1:
     fps: Max                    # Max / Min / 30.0
     resolution: 
-        width: 1200
-        height: 800
+        width: 1920
+        height: 1080
     index: 0
     # address: 192.168.10.12:2020
     # Mono8/10/12/16, Bayer8/10/12/16, RGB8, BGR8, YCbCr8, YCbCr411, YUV422, YUV411 | Default and fastest BayerRG8

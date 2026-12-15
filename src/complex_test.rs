@@ -3,10 +3,11 @@ mod algorithm;
 mod conf;
 mod domain;
 mod infrostructure;
-use std::{any::TypeId, path::Path};
+use std::{any::TypeId, fs, path::Path};
 use crossterm::event::{KeyEventKind, KeyEventState};
-use debugging::session::{DebugSession, LogLevel};
-use opencv::{core::{Mat, MatTrait, MatTraitConst, Point2i, Rect, Vec3b}, imgproc::LineTypes};
+use debugging::session::debug_session::{DebugSession, LogLevel};
+use egui::epaint::image;
+use opencv::{core::{Mat, MatTrait, MatTraitConst, Point2i, Rect, Size, Vec3b}, imgproc::{self, LineTypes}};
 use sal_core::{dbg::Dbg, error::Error};
 use sal_sync::{services::conf::ConfTree, sync::Owner, thread_pool::ThreadPool};
 use crate::{
@@ -17,6 +18,14 @@ use crate::{
         RopeDimensionsCtx, RopeDistortionsCtx, Side,
     }, conf::Conf, domain::{Color, ColorProps, Eval, Image}, infrostructure::camera::{Camera, CameraConf}
 };
+
+fn extract_frame_number(filename: &str) -> u32 {
+    filename
+        .split('_')
+        .last()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
 ///
 /// Drawing the edges points on the image
 fn draw_dots<Branch: 'static>(dbg: &Dbg, mut img: Mat, ctx: &Context) -> Result<Mat, Error> {
@@ -200,17 +209,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     log::debug!("{dbg} | Started");
     //
     // Выбери источник фреймов из папки или с камеры
-    let source = Source::Path("src/test/unit/algorithm/temporal_filter/frames");
-    // let source = Source::Path("/home/lobanov/code/rust/cma-server/src/tests/unit/services/frdm_service/frames");
-    // let source = Source::Camera("src/complex-test-camera.yaml");
+    // let source = Source::Path("src/test/unit/algorithm/temporal_filter/frames");
+    // let source = Source::Path("/home/ilyarizo/deffect_photos/final_exp_test/screen_tests/pinholed/2cm_distance/exp80");
+    // let source = Source::Path("/home/ilyarizo/deffect_photos/final_exp_test/one_diod/exp80");
+    let source = Source::Camera("src/complex-test-camera.yaml");
     //
     // Переключи Target в DefectDetection для нормального выполнения теста детекции неисправностей
-    let target = std::hint::black_box(Target::DefectDetection);
+    // let target = std::hint::black_box(Target::DefectDetection);
     //
     // Переключи Target в SaveFrames(...) для сохранения фреймов с камеры в папку
     // let path_retr = &format!("/home/ilyarizo/deffect_photos/exp_gradient_rope_2diod/exp{}_rope/retrived/", exposure);
     // let path_proc = &format!("/home/ilyarizo/deffect_photos/exp_gradient_rope_2diod/exp{}_rope/processed/", exposure);
-    // let target = std::hint::black_box(Target::SaveFrames("assets/frames/"));
+    let target = std::hint::black_box(Target::SaveFrames("/home/ilyarizo/deffect_photos/final_exp_test/screen_tests/sliced/3.5cm_distance/"));
     log::debug!("{dbg} | \t Source    : {:?}", source);
     log::debug!("{dbg} | \t Defination: {:?}", target);
     //
@@ -218,21 +228,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut exposure = 0.0;
     let stream: Box<dyn Iterator<Item = Image>> = match source {
         Source::Path(path) => {
-            Box::new(std::fs::read_dir(path).unwrap().into_iter()
+            // Сначала собираем все пути
+            let mut paths: Vec<_> = std::fs::read_dir(path)
+                .unwrap()
+                .into_iter()
                 .filter_map(|e| {
                     let path = e.unwrap().path();
                     path.is_file().then(|| path)
                 })
-                .enumerate()
-                .filter_map(|(meta, path)| {
-                    if let Some(ext) = path.extension() {
-                         if ext == "jpg" || ext == "png" || ext == "jpeg" {
-                            return Some(Image::load(path.to_str().unwrap(), meta).unwrap());
-                         }
+                .collect();
+            
+            // Сортируем по числовому значению в имени файла
+            paths.sort_by(|a, b| {
+                let a_num = extract_frame_number(a.file_stem().unwrap().to_str().unwrap());
+                let b_num = extract_frame_number(b.file_stem().unwrap().to_str().unwrap());
+                a_num.cmp(&b_num)
+            });
+            
+            Box::new(paths.into_iter().enumerate().filter_map(|(meta, path)| {
+                if let Some(ext) = path.extension() {
+                    if ext == "jpg" || ext == "png" || ext == "jpeg" {
+                        return Some(Image::load(path.to_str().unwrap(), meta).unwrap());
                     }
-                    None
-                }),
-            )
+                }
+                None
+            }))
         }
         Source::Camera(path) => {
             let conf = CameraConf::read(&dbg, path);
@@ -253,41 +273,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let handle = std::thread::spawn(move || {
                     crossterm::terminal::enable_raw_mode().unwrap();
                     let mut paused = false;
-                    loop {
-                        match crossterm::event::read().unwrap() {
-                            crossterm::event::Event::Key(crossterm::event::KeyEvent {
-                                code: crossterm::event::KeyCode::Char('p'),
-                                modifiers: crossterm::event::KeyModifiers::NONE,
-                                kind: KeyEventKind::Press,
-                                state: KeyEventState::NONE,
-                            }) => {
-                                paused = !paused;
-                                match paused {
-                                    true => camera.suspend(),
-                                    false => camera.resume(),
-                                }
-                            },
-                            crossterm::event::Event::Key(crossterm::event::KeyEvent {
-                                code: crossterm::event::KeyCode::Char('q'),
-                                modifiers: crossterm::event::KeyModifiers::NONE,
-                                kind: KeyEventKind::Press,
-                                state: KeyEventState::NONE,
-                            }) => {
-                                crossterm::terminal::disable_raw_mode().unwrap();
-                                std::process::exit(0);
-                            }
-                            crossterm::event::Event::Key(crossterm::event::KeyEvent {
-                                code: crossterm::event::KeyCode::Esc,
-                                modifiers: crossterm::event::KeyModifiers::NONE,
-                                kind: KeyEventKind::Press,
-                                state: KeyEventState::NONE,
-                            }) => {
-                                crossterm::terminal::disable_raw_mode().unwrap();
-                                std::process::exit(0);
-                            }
-                            _ => (),
-                        }
-                    }
+                    // loop {
+                    //     match crossterm::event::read().unwrap() {
+                            
+                    //         },
+                    //         crossterm::event::Event::Key(crossterm::event::KeyEvent {
+                    //             code: crossterm::event::KeyCode::Char('q'),
+                    //             modifiers: crossterm::event::KeyModifiers::NONE,
+                    //             kind: KeyEventKind::Press,
+                    //             state: KeyEventState::NONE,
+                    //         }) => {crossterm::event::Event::Key(crossterm::event::KeyEvent {
+                    //             code: crossterm::event::KeyCode::Char('p'),
+                    //             modifiers: crossterm::event::KeyModifiers::NONE,
+                    //             kind: KeyEventKind::Press,
+                    //             state: KeyEventState::NONE,
+                    //         }) => {
+                    //             paused = !paused;
+                    //             match paused {
+                    //                 true => camera.suspend(),
+                    //                 false => camera.resume(),
+                    //             }
+                    //             crossterm::terminal::disable_raw_mode().unwrap();
+                    //             std::process::exit(0);
+                    //         }
+                    //         crossterm::event::Event::Key(crossterm::event::KeyEvent {
+                    //             code: crossterm::event::KeyCode::Esc,
+                    //             modifiers: crossterm::event::KeyModifiers::NONE,
+                    //             kind: KeyEventKind::Press,
+                    //             state: KeyEventState::NONE,
+                    //         }) => {
+                    //             crossterm::terminal::disable_raw_mode().unwrap();
+                    //             std::process::exit(0);
+                    //         }
+                    //         _ => (),
+                    //     }
+                    // }
                 });
                 handles.push(handle);
             }
@@ -296,6 +316,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     match target {
         Target::SaveFrames(dir) => {
+            let base_path = Path::new(dir);
+            let frames_dir = base_path.join(format!("exp{}", exposure));
+            if let Err(err) = fs::create_dir_all(&frames_dir) {
+                log::error!("{dbg} | Failed to create directory '{}': {:?}", frames_dir.display(), err);
+            }
             let mut counter = 0;
             let mut frame_counter = 0;
             match source {
@@ -303,18 +328,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Source::Camera(_) => log::info!("{dbg} | Saving frames from Camera to the '{dir}'"),
             }
             for frame in stream {
-                if counter % 5 == 0 {
+                // if counter % 5 == 0 {
                     log::debug!("{dbg} | Frame width: {},  height: {}, meta: {}", frame.width(), frame.height(), frame.meta);
-                    let path = Path::new(dir).join(format!("exp{}_rope_frame_{:03}.jpeg", exposure, frame_counter));
+                    let path = frames_dir.join(format!("frame_{}.jpeg",frame_counter));
                     let path = path.to_str().expect(&format!("{dbg} | Wrong path '{}'", path.display()));
-                    if let Err(err) = frame.save(path) {
-                        log::warn!("{dbg} | Write image error: {:?}", err);
-                    }
+                    // if let Err(err) = frame.save(path) {
+                    //     log::warn!("{dbg} | Write image error: {:?}", err);
+                    // }
                     log::debug!("{dbg} | Frame saved: {}", path);
                     frame_counter += 1;
-                    counter = 0;
-                }
-                counter += 1;
+                    // counter = 0;
+                // }
+                // counter += 1;
+                let mut resized_frame = Mat::default();
+                imgproc::resize(&frame.mat, &mut resized_frame, Size::new(1920, 1080), 0.0, 0.0, imgproc::INTER_LINEAR)?;
+                if let Err(err) = opencv::highgui::imshow("window", &resized_frame) {
+                    log::warn!("{}.stream | Display img error: {:?}", dbg, err);
+                // };
+                // if let Err(err) = opencv::highgui::imshow("window", &frame.mat) {
+                    // log::warn!("{}.stream | Display img error: {:?}", dbg, err);
+                };
+                opencv::highgui::wait_key(1).unwrap();
             }
         }
         Target::DefectDetection => {
@@ -330,7 +364,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     log::warn!("{dbg} | Create Window Error: {}", err);
                 }
             }
-            let conf = std::fs::OpenOptions::new().read(true).open("src/complex-test.yaml").unwrap();
+
+            let save_dir = match source {
+                Source::Path(frames_dir) => {
+                    let frames_path = Path::new(frames_dir);
+                    let parent = frames_path.parent().unwrap_or(Path::new("."));
+                    let dir_name = frames_path.file_name().unwrap().to_str().unwrap();
+                    parent.join(format!("{}_proc", dir_name))
+                }
+                Source::Camera(_) => {
+                    Path::new("proc").join(format!("exp{}_cropped", exposure))
+                }
+            };
+            if let Err(err) = fs::create_dir_all(&save_dir) {
+                log::error!("{dbg} | Failed to create directory '{}': {:?}", save_dir.display(), err);
+            }
+
+            let conf = std::fs::OpenOptions::new().read(true).open("src/complex-test-diod-test.yaml").unwrap();
             let conf = ConfTree::new_root(serde_yaml::from_reader(conf).unwrap());
             let conf = Conf::new(&dbg, conf);
             let tp = ThreadPool::new(&dbg, Some(8));
@@ -363,10 +413,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
             for frame in stream {
                 log::trace!("{dbg} | Frame width: {},  height: {}, timestamp: {}", frame.width(), frame.height(), frame.meta);
-                opencv::highgui::imshow(w_source, &frame.mat).unwrap();
-                let ctx = fine_scan.eval(frame.clone()).wait().unwrap().unwrap();
+                let inp = frame.mat.clone();
+                let mut flip = Mat::default();
+                opencv::core::rotate(&inp, &mut flip, opencv::core::ROTATE_90_CLOCKWISE).unwrap();
+                let frame_new: Image = Image::new(flip, 1);
+                opencv::highgui::imshow(w_source, &frame_new.mat).unwrap();
+                let ctx = fine_scan.eval(frame_new.clone()).wait().unwrap().unwrap();
                 let result_meta: &MetaCtx = ctx.read();
-                assert!(*result_meta == frame.meta, "{dbg} | \nresult: {:?}\ntarget: {:?}", result_meta, frame.meta);
+                assert!(*result_meta == frame_new.meta, "{dbg} | \nresult: {:?}\ntarget: {:?}", result_meta, frame_new.meta);
                 let gray: &GrayCtx = ctx.read();
                 let crop: &CroppingCtx = ctx.read();
                 let fast_contours_ctx: &FastContoursCtx = ctx.read();
@@ -384,6 +438,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let crop = draw_rope_dimensions::<FineScanCtx>(&dbg, crop, &ctx, &conf.fine_scan.rope_dimensions).unwrap();
                 let crop = draw_rope_defects::<FineScanCtx>(&dbg, crop, &ctx).unwrap();
                 let crop = draw_rope_distortions::<FineScanCtx>(&dbg, crop, &ctx).unwrap();
+
+                // Сохраняем cropped изображение
+                if !crop.empty() {
+                    let save_path = save_dir.join(format!("frame_{}.jpeg", frame.meta));
+                    if let Some(path_str) = save_path.to_str() {
+                        let image = Image::from(crop.clone(), frame.meta);
+                        if let Err(err) = image.save(path_str) {
+                            log::warn!("{dbg} | Failed to save cropped image '{}': {:?}", path_str, err);
+                        } else {
+                            log::debug!("{dbg} | Cropped image saved: {}", path_str);
+                        }
+                    }
+                }
+
                 if !crop.empty() { opencv::highgui::imshow(w_crop, &crop).unwrap(); }
                 if !gray.frame.mat.empty() { opencv::highgui::imshow(w_gray, &gray.frame.mat).unwrap(); }
                 if !fast_contours_ctx.result.mat.empty() { opencv::highgui::imshow(w_fast_contours, &fast_contours_ctx.result.mat).unwrap(); }
