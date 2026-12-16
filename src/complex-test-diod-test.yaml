@@ -5,7 +5,7 @@ normalize:
         width: 1050         # New image width
         height: 1000        # New image height
     gamma:
-        factor: 60.0       # Percent of influence of [AutoGamma] algorythm bigger the value more the effect of [AutoGamma] algorythm, %
+        factor: 30.0       # Percent of influence of [AutoGamma] algorythm bigger the value more the effect of [AutoGamma] algorythm, %
 
 fast-scan:
     fast-contours:
@@ -26,7 +26,7 @@ fast-scan:
             weight1: 1.0            # Weight of the first array elements.
             weight2: 1.0            # Weight of the second array elements.
     rope-dimensions:        # Verifaing the rope dimensions 
-        rope-width: 380               # Standart rope width, px
+        rope-width: 240               # Standart rope width, px
         width-tolerance: 50.0         # Tolerance for rope width, %
         square-tolerance: 100.0       # Tolerance for rope square, %
     distortion-threshold: 1.2    # 1.1..1.3, absolute threshold to detect the geometry deffects
@@ -55,7 +55,7 @@ fine-scan:
         # bitwise-or:
             # no-params: ~
     rope-dimensions:        # Verifaing the rope dimensions 
-        rope-width: 380               # Standart rope width, px
+        rope-width: 240               # Standart rope width, px
         width-tolerance: 30.0         # Tolerance for rope width, %
         square-tolerance: 100.0       # Tolerance for rope square, %
     distortion-threshold: 1.4    # 1.1..1.3, absolute threshold to detect the geometry deffects

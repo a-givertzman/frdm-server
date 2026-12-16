@@ -48,7 +48,10 @@ impl Eval<Image, EvalResult> for AutoGamma {
                     Ok(mean_result) => {
                         let mean = mean_result.into_iter().take(3).map(|v| v as f64).sum::<f64>() / 3.0;
                         let gamma: f64 = (mid * 255.0).ln()/mean.ln();
-                        let inv_gamma = 1.0 / (factor * gamma);
+                        // Ограничение максимального усиления: для кадров с mean < 6.6 DN
+                        // (factor 0.6) inv_gamma не ниже 0.65, иначе 1 DN фона превращается
+                        // в 40-80 DN и детектор видит шум фона.
+                        let inv_gamma = (1.0 / (factor * gamma)).max(0.65);
                         let table: Vec<_> = (0..256).map(|i| (255.0 * ((i as f64 / 255.0).powf(inv_gamma))) as u8 ).collect();
                         //log::debug!("AutoGamma.eval | Lut table: {:?}", table);
                         match Mat::from_slice(&table){
