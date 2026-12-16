@@ -209,7 +209,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     log::debug!("{dbg} | Started");
     //
     // Выбери источник фреймов из папки или с камеры
-    let source = Source::Path("/home/lobanov/Downloads/exp80/");
+    let source = Source::Path("/home/lobanov/Downloads/exp110/");
     // let source = Source::Path("src/test/unit/algorithm/temporal_filter/frames");
     // let source = Source::Path("/home/ilyarizo/deffect_photos/final_exp_test/screen_tests/pinholed/2cm_distance/exp80");
     // let source = Source::Path("/home/ilyarizo/deffect_photos/final_exp_test/one_diod/exp80");

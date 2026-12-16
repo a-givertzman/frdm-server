@@ -17,6 +17,14 @@ pub struct AutoGamma {
 }
 impl AutoGamma {
     ///
+    /// Максимальное усиление тёмных тонов для inv_gamma
+    /// 
+    /// Рекомендуемые пределы: 0.55–0.75.
+    /// Ниже 0.60 — шум фона усиливается (на 80 мкс и грязном фоне детектор видит фон);
+    /// выше 0.75 — тёмная кромка теряется (проверено: 0.70 → fine l 91, 0.80 → miss 5.8%, cov 64%).
+    /// 0.65 — оптимум.
+    const MAX_GAIN: f64 = 0.65;
+    ///
     /// Returns [AutoGamma] new instance
     /// - `factor` - percent of influence of [AutoGamma] algorythm
     ///     bigger the value more the effect of [AutoGamma] algorythm
@@ -46,12 +54,12 @@ impl Eval<Image, EvalResult> for AutoGamma {
                 let mid = 0.5f64;
                 match opencv::core::mean(&frame.mat, &Mat::default()){
                     Ok(mean_result) => {
-                        let mean = mean_result.into_iter().take(3).map(|v| v as f64).sum::<f64>() / 3.0;
+                        let mean = (mean_result.into_iter().take(3).map(|v| v as f64).sum::<f64>() / 3.0).max(1.0);
                         let gamma: f64 = (mid * 255.0).ln()/mean.ln();
                         // Ограничение максимального усиления: для кадров с mean < 6.6 DN
                         // (factor 0.6) inv_gamma не ниже 0.65, иначе 1 DN фона превращается
                         // в 40-80 DN и детектор видит шум фона.
-                        let inv_gamma = (1.0 / (factor * gamma)).max(0.65);
+                        let inv_gamma = (1.0 / (factor * gamma)).max(Self::MAX_GAIN).clamp(0.65, 1.0);
                         let table: Vec<_> = (0..256).map(|i| (255.0 * ((i as f64 / 255.0).powf(inv_gamma))) as u8 ).collect();
                         //log::debug!("AutoGamma.eval | Lut table: {:?}", table);
                         match Mat::from_slice(&table){
