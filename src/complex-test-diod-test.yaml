@@ -48,8 +48,8 @@ fine-scan:
         smooth: 16              # Smoothing of edge line factor. The higher the factor the smoother the line.
     union:  # use just one of option
         add-weighted:
-            weight1: 0.5            # Weight of the first array elements.
-            weight2: 0.5            # Weight of the second array elements.
+            weight1: 0.7            # Weight of the first array elements.
+            weight2: 0.7            # Weight of the second array elements.
         # bitwise-and:
             # no-params: ~
         # bitwise-or:
