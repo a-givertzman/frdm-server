@@ -209,18 +209,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     log::debug!("{dbg} | Started");
     //
     // Выбери источник фреймов из папки или с камеры
+    let source = Source::Path("/home/lobanov/Downloads/exp80/");
     // let source = Source::Path("src/test/unit/algorithm/temporal_filter/frames");
     // let source = Source::Path("/home/ilyarizo/deffect_photos/final_exp_test/screen_tests/pinholed/2cm_distance/exp80");
     // let source = Source::Path("/home/ilyarizo/deffect_photos/final_exp_test/one_diod/exp80");
-    let source = Source::Camera("src/complex-test-camera.yaml");
+    // let source = Source::Camera("src/complex-test-camera.yaml");
     //
     // Переключи Target в DefectDetection для нормального выполнения теста детекции неисправностей
-    // let target = std::hint::black_box(Target::DefectDetection);
+    let target = std::hint::black_box(Target::DefectDetection);
     //
     // Переключи Target в SaveFrames(...) для сохранения фреймов с камеры в папку
     // let path_retr = &format!("/home/ilyarizo/deffect_photos/exp_gradient_rope_2diod/exp{}_rope/retrived/", exposure);
     // let path_proc = &format!("/home/ilyarizo/deffect_photos/exp_gradient_rope_2diod/exp{}_rope/processed/", exposure);
-    let target = std::hint::black_box(Target::SaveFrames("/home/ilyarizo/deffect_photos/final_exp_test/screen_tests/sliced/3.5cm_distance/"));
+    // let target = std::hint::black_box(Target::SaveFrames("/home/ilyarizo/deffect_photos/final_exp_test/screen_tests/sliced/3.5cm_distance/"));
     log::debug!("{dbg} | \t Source    : {:?}", source);
     log::debug!("{dbg} | \t Defination: {:?}", target);
     //
