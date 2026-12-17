@@ -34,7 +34,7 @@ fast-scan:
 fine-scan:
     fine-contours:
         otsu-tune: 0.95         # *Auto threshold factor, 1 - no correction, 0..1 - more, 1.. - less sensitive
-        merge-distance: 24.0    # Maximum distance between contours to be merged
+        merge-distance: 36.0    # Maximum distance between contours to be merged
     temporal-filter:
         gaussian:
             kernel: [11, 11]    # Gausian blur kernel size, must be odd
