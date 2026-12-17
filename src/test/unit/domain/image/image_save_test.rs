@@ -1,7 +1,7 @@
 #[cfg(test)]
 
 use std::{sync::Once, time::{Duration, Instant}};
-use frdm_tools::Image;
+use crate::Image;
 use sal_core::dbg::Dbg;
 use testing::stuff::max_test_duration::TestDuration;
 use debugging::session::{DebugSession, LogLevel};

@@ -1,8 +1,3 @@
-extern crate frdm_tools;
-mod algorithm;
-mod conf;
-mod domain;
-mod infrostructure;
 use std::{any::TypeId, fs, path::Path};
 use crossterm::event::{KeyEventKind, KeyEventState};
 use debugging::session::{DebugSession, LogLevel};

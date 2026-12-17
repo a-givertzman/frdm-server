@@ -5,6 +5,9 @@ edition = "2024"
 
 build = "build.rs"
 
+[lib]
+doctest = false
+
 [features]
 #
 # Used for `Plot` service and `fnPlot` function only
@@ -43,7 +46,12 @@ strum_macros = { version = "^0.28" }                        # , git = "https://g
 #
 #
 # OpenCV
-opencv = { version = "^0.99", features = ["clang-runtime"] }    # , git = "https://github.com/twistedfall/opencv-rust"
+opencv = { version = "^0.99", default-features = false, features = [
+    "clang-runtime",
+    "imgproc",
+    "imgcodecs",
+    "videoio",
+] }    # , git = "https://github.com/twistedfall/opencv-rust"
 #
 #
 # Photon image processing
@@ -55,9 +63,6 @@ photon-rs = { version = "^0.3", default-features = false, git = "https://github.
 # For folder processing
 walkdir = "^2.5"
 #
-# [build-dependencies]
-# cc = "^1.1"
-#
 # libc = { version = "1.0.0-alpha.1", git = "https://github.com/rust-lang/libc.git" }
 libc = "^0.2"                           # , git = "https://github.com/rust-lang/libc.git"
 #
@@ -65,18 +70,28 @@ libc = "^0.2"                           # , git = "https://github.com/rust-lang/
 kanal = { version = "^0.1" }            # , git = "https://github.com/fereidani/kanal.git"
 parking_lot = { version = "^0.12" }     # , git = "https://github.com/Amanieu/parking_lot.git"
 #
+#
+# Terminal tools
+crossterm = "^0.29"
+
+[dev-dependencies]
+
+opencv = { version = "^0.99", default-features = false, features = [
+    "clang-runtime",
+    "highgui",
+    "imgproc",
+    "imgcodecs",
+    "videoio",
+    "bgsegm",
+] }    # , git = "https://github.com/twistedfall/opencv-rust"
+
 # UI
 egui = "^0.35"
 egui_plot = "^0.36"
 eframe = "^0.35"
 winit = { version = "^0.30", optional = false }
+
+
 #
-# Terminal tools
-crossterm = "^0.29"
-
-[lib]
-doctest = false
-
-[[bin]]
-name = "complex-test"
-path = "src/complex_test.rs"
+# [build-dependencies]
+# cc = "^1.1"
