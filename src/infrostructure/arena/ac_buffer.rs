@@ -106,7 +106,7 @@ impl AcBuffer {
     }
     ///
     /// Converts image format and color space from Arena SDK to OpenCv Mat
-    fn convert(&self, width: usize, height: usize, meta: usize, data: *mut std::ffi::c_void) -> Result<Image, Error>{
+    fn convert(&self, width: usize, height: usize, meta: Option<usize>, data: *mut std::ffi::c_void) -> Result<Image, Error>{
         let error = Error::new(&self.name, "convert");
         let src = unsafe { opencv::core::Mat::new_rows_cols_with_data_unsafe(
             height as i32,
@@ -166,10 +166,7 @@ impl AcBuffer {
         let (width, height, meta, data) = (
             self.width(buffer).map_err(|err| error.pass(err))?,
             self.height(buffer).map_err(|err| error.pass(err))?,
-            match self.meta {
-                Some(meta) => meta,
-                None => self.timestamp(buffer).map_err(|err| error.pass(err))?,
-            },
+            self.meta,
             self.image_data(buffer).map_err(|err| error.pass(err))?,
         );
         self.convert(width, height, meta, data as _)

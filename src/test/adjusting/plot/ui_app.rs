@@ -5,7 +5,7 @@ use sal_sync::collections::FxIndexMap;
 use testing::entities::test_value::Value;
 use std::{str::FromStr, sync::{Arc, Once}, time::{Duration, Instant}};
 use egui::{
-    Color32, ColorImage, FontFamily, FontId, RichText, TextStyle, TextureHandle, TextureOptions,
+    Color32, ColorImage, RichText, TextureHandle, TextureOptions,
 };
 use crate::{
     algorithm::{
@@ -74,20 +74,20 @@ impl UiApp {
         Self::configure_text_styles(&cc.egui_ctx);
         let path = path.into();
         let rotate= true;
-        let (origin, frame, is_changed) = match Image::load(&path, 0) {
+        let (origin, frame, is_changed) = match Image::load(&path, None) {
             Ok(frame) => {
                 match rotate {
                     true => {
                         let mut rotated = Mat::default();
                         opencv::core::rotate(&frame.mat, &mut rotated, opencv::core::ROTATE_90_CLOCKWISE).unwrap();
-                        (frame, Image::from(rotated, 0), 3)
+                        (frame, Image::from(rotated, None), 3)
                     }
                     false => (frame.clone(), frame, 3),
                 }
             }
             Err(err) => {
                 log::error!("{dbg}.new | Read path '{}' error: {:?}", path, err);
-                (Image::from(Mat::default(), 0), Image::from(Mat::default(), 0), 0)
+                (Image::from(Mat::default(), None), Image::from(Mat::default(), None), 0)
             }
         };
         Self {
@@ -378,7 +378,7 @@ impl UiApp {
                             }
                         }
                         let plot = Self::image_plot(
-                            &Image::from(plot, 0),
+                            &Image::from(plot, None),
                             (0..(hist_max as usize)).map(|y| Dot {x: minimum_gray, y: y as usize}).collect(),
                             [0, 0, 255],
                             &CroppingConf { x: 0, width: hist_width, y: 0, height: hist_height },
@@ -439,14 +439,14 @@ impl eframe::App for UiApp {
                         ui.add(egui::Label::new(format!("Image↕ ")));
                         ui.separator();
                         if ui.add_sized([ui.available_width() - 4.0, 24.0], egui::TextEdit::singleline(&mut self.path)).changed() {
-                            match Image::load(&self.path, 0) {
+                            match Image::load(&self.path, None) {
                                 Ok(frame) => {
                                     self.origin = frame.clone();
                                     match self.rotate {
                                         true => {
                                             let mut rotated = Mat::default();
                                             opencv::core::rotate(&self.origin.mat, &mut rotated, opencv::core::ROTATE_90_CLOCKWISE).unwrap();
-                                            self.frame = Image::from(rotated, 0);
+                                            self.frame = Image::from(rotated, None);
                                         }
                                         false => self.frame = frame,
                                     }
@@ -465,7 +465,7 @@ impl eframe::App for UiApp {
                                 true => {
                                     let mut rotated = Mat::default();
                                     opencv::core::rotate(&self.origin.mat, &mut rotated, opencv::core::ROTATE_90_CLOCKWISE).unwrap();
-                                    self.frame = Image::from(rotated, 0);
+                                    self.frame = Image::from(rotated, None);
                                 }
                                 false => self.frame = self.origin.clone(),
                             }
@@ -519,6 +519,7 @@ impl eframe::App for UiApp {
                 let threshold = self.params.get("FastEdges.Threshold").unwrap().1.as_int() as u8;
                 let conf = Conf {
                     normalize: NormalizeConf {
+                        rotate: None,
                         cropping: CroppingConf {
                             x: cropping_x,
                             width: if cropping_x + cropping_width <= self.frame.width() {cropping_width} else {self.frame.width() - cropping_x},

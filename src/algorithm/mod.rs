@@ -16,6 +16,7 @@ mod rope_dimensions;
 mod rope_distortions;
 mod temporal_filter;
 mod edges;
+mod rotate;
 
 pub use auto_correction::*;
 pub use buffer::*;
@@ -34,3 +35,4 @@ pub use rope_dimensions::*;
 pub use rope_distortions::*;
 pub use temporal_filter::*;
 pub use edges::*;
+pub use rotate::*;

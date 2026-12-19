@@ -1,5 +1,7 @@
+use std::str::FromStr;
+
 use sal_core::dbg::Dbg;
-use sal_sync::services::{conf::{ConfTree, ConfTreeGet}, entity::Name};
+use sal_sync::services::{conf::{ConfAngle, ConfTree, ConfTreeGet}, entity::Name};
 use crate::{algorithm::CroppingConf, conf::GammaConf};
 
 ///
@@ -8,6 +10,7 @@ use crate::{algorithm::CroppingConf, conf::GammaConf};
 /// ### Example:
 /// ```yaml
 /// normalize:
+///     rotate: 90deg           # Optional. Rotates the input image before cropping, if specified.
 ///     cropping:
 ///         x: 230              # New left edge
 ///         y: 300              # New top edge
@@ -18,6 +21,8 @@ use crate::{algorithm::CroppingConf, conf::GammaConf};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NormalizeConf {
+    /// Configuration for `Rotation` operator
+    pub rotate: Option<ConfAngle>,
     /// Configuration for `Cropping` operator
     pub cropping: CroppingConf,
     /// Configuration for `Gamma auto correction` algorithm
@@ -37,28 +42,20 @@ impl NormalizeConf {
         log::trace!("{}.new | conf: {:?}", dbg, conf);
         let name = Name::new(parent, me);
         log::trace!("{}.new | name: {:?}", dbg, name);
+        let rotate: Option<ConfTree> = conf.get("rotate");
+        let rotate = rotate.map(|r| r.conf.as_str().expect(&format!("{dbg}.new | 'rotate' - wrong configuration in '{:?}', expecting string like '90deg'", r.conf)).to_string());
+        let rotate = rotate.map(|r| ConfAngle::from_str(&r).expect(&format!("{dbg}.new | 'rotate' - wrong configuration in '{r}'")));
+        log::trace!("{dbg}.new | rotate: {:#?}", rotate);
         let cropping = conf.get("cropping").expect(&format!("{dbg}.new | 'cropping' - not found or wrong configuration"));
         let cropping = CroppingConf::new(&name, cropping);
         log::trace!("{dbg}.new | cropping: {:#?}", cropping);
         let gamma = conf.get("gamma").expect(&format!("{dbg}.new | 'gamma' - not found or wrong configuration"));
         let gamma = GammaConf::new(&name, gamma);
         log::trace!("{dbg}.new | gamma: {:#?}", gamma);
-        // let brightness_contrast = conf.get("brightness-contrast").expect(&format!("{dbg}.new | 'brightness-contrast' - not found or wrong configuration"));
-        // let brightness_contrast = BrightnessContrastConf::new(&name, brightness_contrast);
-        // log::trace!("{dbg}.new | brightness-contrast: {:#?}", brightness_contrast);
-        // let gausian = conf.get("gausian").expect(&format!("{dbg}.new | 'gausian' - not found or wrong configuration"));
-        // let gausian = GaussianConf::new(&name, gausian);
-        // log::trace!("{dbg}.new | gausian: {:#?}", gausian);
-        // let sobel = conf.get("sobel").expect(&format!("{dbg}.new | 'sobel' - not found or wrong configuration"));
-        // let sobel = SobelConf::new(&name, sobel);
-        // log::trace!("{dbg}.new | sobel: {:#?}", sobel);
-        // let overlay = conf.get("overlay").expect(&format!("{dbg}.new | 'overlay' - not found or wrong configuration"));
-        // let overlay = OverlayConf::new(&name, overlay);
-        // log::trace!("{dbg}.new | overlay: {:#?}", overlay);
         Self {
+            rotate,
             cropping,
             gamma,
-            // brightness_contrast,
         }
     }
 }
@@ -67,12 +64,9 @@ impl NormalizeConf {
 impl Default for NormalizeConf {
     fn default() -> Self {
         Self {
+            rotate: None,
             cropping: CroppingConf::default(),
             gamma: GammaConf::default(),
-            // brightness_contrast: BrightnessContrastConf::default(),
-            // gausian: GaussianConf::default(),
-            // sobel: SobelConf::default(),
-            // overlay: OverlayConf::default(),
         }
     }
 }

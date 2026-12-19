@@ -56,7 +56,7 @@ fn draw_rope_dimensions<Branch: 'static>(dbg: &Dbg, mut img: Mat, ctx: &Context,
         conf.width_tolerance,
         conf.square_tolerance,
         FakePassCtx::new(ctx.clone()),
-    ).eval(Image::from(img.clone(), 0)) {
+    ).eval(Image::from(img.clone(), Some(0))) {
         Ok(ctx) => {
             let (width, square) = match TypeId::of::<Branch>() {
                 typ if typ == TypeId::of::<FastScanCtx>() => (
@@ -244,7 +244,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Box::new(paths.into_iter().enumerate().filter_map(|(meta, path)| {
                 if let Some(ext) = path.extension() {
                     if ext == "jpg" || ext == "png" || ext == "jpeg" {
-                        return Some(Image::load(path.to_str().unwrap(), meta).unwrap());
+                        return Some(Image::load(path.to_str().unwrap(), Some(meta)).unwrap());
                     }
                 }
                 None
@@ -325,7 +325,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             for frame in stream {
                 // if counter % 5 == 0 {
-                    log::debug!("{dbg} | Frame width: {},  height: {}, meta: {}", frame.width(), frame.height(), frame.meta);
+                    log::debug!("{dbg} | Frame width: {},  height: {}, meta: {:?}", frame.width(), frame.height(), frame.meta);
                     let path = frames_dir.join(format!("frame_{}.jpeg",frame_counter));
                     let path = path.to_str().expect(&format!("{dbg} | Wrong path '{}'", path.display()));
                     // if let Err(err) = frame.save(path) {
@@ -408,11 +408,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 true,
             );
             for frame in stream {
-                log::trace!("{dbg} | Frame width: {},  height: {}, timestamp: {}", frame.width(), frame.height(), frame.meta);
+                log::trace!("{dbg} | Frame width: {},  height: {}, meta: {:?}", frame.width(), frame.height(), frame.meta);
                 let inp = frame.mat.clone();
                 let mut flip = Mat::default();
                 opencv::core::rotate(&inp, &mut flip, opencv::core::ROTATE_90_CLOCKWISE).unwrap();
-                let frame_new: Image = Image::new(flip, 1);
+                let frame_new: Image = Image::new(flip, Some(1));
                 opencv::highgui::imshow(w_source, &frame_new.mat).unwrap();
                 let ctx = fine_scan.eval(frame_new.clone()).wait().unwrap().unwrap();
                 let result_meta: &MetaCtx = ctx.read();
@@ -437,7 +437,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // Сохраняем cropped изображение
                 if !crop.empty() {
-                    let save_path = save_dir.join(format!("frame_{}.jpeg", frame.meta));
+                    let save_path = save_dir.join(format!("frame_{}.jpeg", frame.meta.unwrap()));
                     if let Some(path_str) = save_path.to_str() {
                         let image = Image::from(crop.clone(), frame.meta);
                         if let Err(err) = image.save(path_str) {

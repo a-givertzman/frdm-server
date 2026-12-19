@@ -1,14 +1,14 @@
-use crate::
-    algorithm::{
-        auto_correction::{AutoBrightnessAndContrastCtx, AutoGammaCtx},
-        CroppingCtx, GrayCtx,
-    }
+use crate::{RotateCtx, algorithm::{
+        CroppingCtx, GrayCtx, auto_correction::{AutoBrightnessAndContrastCtx, AutoGammaCtx},
+    }}
 ;
 
 ///
 /// Normalize algorithms results, cropp, auto gamma, brightness, contast, gray etc...
 #[derive(Debug, Clone)]
 pub struct NormalizedCtx {
+    /// Rotated image
+    pub(super) rotate: RotateCtx,
     /// Cropped image
     pub(super) cropping: CroppingCtx,
     /// Gamma-corrected image
@@ -23,6 +23,7 @@ pub struct NormalizedCtx {
 impl Default for NormalizedCtx {
     fn default() -> Self {
         Self {
+            rotate: RotateCtx::default(),
             cropping: CroppingCtx::default(),
             auto_gamma: AutoGammaCtx::default(),
             auto_brightness_and_contrast: AutoBrightnessAndContrastCtx::default(),

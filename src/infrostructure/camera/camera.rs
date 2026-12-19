@@ -168,7 +168,7 @@ impl Camera {
                 let mut meta = 0;
                 while let Ok(result) = video.read(&mut frame) {
                     if result {
-                        frames.push(Image::from(frame.clone(), meta));
+                        frames.push(Image::from(frame.clone(), Some(meta)));
                         meta += 1;
                     } else {
                         break;
@@ -193,7 +193,7 @@ impl Camera {
                             if path.path().is_file() {
                                 let path = path.path();
                                 let path = path.to_str().ok_or(Error::new(&self.dbg, "from_images").err(format!("Error in path {}", path.display())))?;
-                                match Image::load(path, meta) {
+                                match Image::load(path, Some(meta)) {
                                     Ok(img) => {
                                         // log::debug!("{}.from_images | Read: {}", self.dbg, path);
                                         frames.push(img);

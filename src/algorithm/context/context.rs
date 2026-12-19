@@ -6,7 +6,7 @@ use crate::{
 };
 ///
 /// Meta information used for identification
-pub type MetaCtx = usize;
+pub type MetaCtx = Option<usize>;
 ///
 /// # Calculation context
 /// - Provides read/write access to initial
@@ -40,7 +40,7 @@ impl Context {
     /// - 'initial' - [InitialCtx] instance, where store initial data
     pub fn new(initial: InitialCtx) -> Self {
         Self {
-            meta: 0,
+            meta: None,
             initial,
             result: ResultCtx::default(),
             normalized: NormalizedCtx::default(),

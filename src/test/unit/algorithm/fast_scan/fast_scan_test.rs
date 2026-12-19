@@ -64,7 +64,7 @@ fn draw_rope_dimensions<Branch: 'static>(mut img: Mat, ctx: &Context, conf: &Rop
         conf.width_tolerance,
         conf.square_tolerance,
         FakePassDots::new(edges.clone()),
-    ).eval(Image::from(img.clone(), 0)) {
+    ).eval(Image::from(img.clone(), Some(0))) {
         Ok(ctx) => {
             let dimensions: &RopeDimensionsCtx<FastScanCtx> = ctx.read();
             let width_error = (100.0 - dimensions.width * 100.0 / conf.rope_width as f64).abs();
@@ -215,7 +215,7 @@ fn eval() {
     {
         match path.extension() {
             Some(ext) if ext == "jpg" || ext == "png" || ext == "jpeg" => {
-                let frame = Image::load(path.to_str().unwrap(), meta).unwrap();
+                let frame = Image::load(path.to_str().unwrap(), Some(meta)).unwrap();
                 // let mut rotated = Mat::default();
                 // core::rotate(&frame.mat, &mut rotated, ROTATE_90_CLOCKWISE).unwrap();
                 // let src = Image::with(rotated);
@@ -224,7 +224,7 @@ fn eval() {
                 let t = Instant::now();
                 let ctx = fast_scan.eval(frame.clone()).unwrap();
                 let result_meta: &MetaCtx = ctx.read();
-                assert!(*result_meta == meta, "{dbg} | \nresult: {:?}\ntarget: {:?}", result_meta, meta);
+                assert!(*result_meta == Some(meta), "{dbg} | \nresult: {:?}\ntarget: {:?}", result_meta, meta);
                 log::debug!("{dbg}.eval | Elapsed: {:?}", t.elapsed());
                 let gray: &GrayCtx = ctx.read();
                 let crop: &CroppingCtx = ctx.read();

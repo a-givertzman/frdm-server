@@ -1,6 +1,6 @@
 use crate::{
-    algorithm::{
-        auto_correction::{AutoBrightnessAndContrastCtx, AutoGammaCtx}, Context, ContextRead, ContextWrite, CroppingCtx, GrayCtx,
+    RotateCtx, algorithm::{
+        Context, ContextRead, ContextWrite, CroppingCtx, GrayCtx, auto_correction::{AutoBrightnessAndContrastCtx, AutoGammaCtx},
     }, domain::Error,
 };
 
@@ -54,6 +54,19 @@ impl ContextWrite<GrayCtx> for Context {
 impl ContextRead<GrayCtx> for Context {
     fn read(&self) -> &GrayCtx {
         &self.normalized.gray
+    }
+}
+//
+//
+impl ContextWrite<RotateCtx> for Context {
+    fn write(mut self, value: RotateCtx) -> Result<Self, Error> {
+        self.normalized.rotate = value;
+        Result::Ok(self)
+    }
+}
+impl ContextRead<RotateCtx> for Context {
+    fn read(&self) -> &RotateCtx {
+        &self.normalized.rotate
     }
 }
 // //

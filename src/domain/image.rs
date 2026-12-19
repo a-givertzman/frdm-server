@@ -6,7 +6,7 @@ use sal_core::error::Error;
 #[derive(Debug, Clone)]
 pub struct Image {
     pub mat: Mat,
-    pub meta: usize,
+    pub meta: Option<usize>,
 }
 //
 //
@@ -21,10 +21,10 @@ impl Image {
     #[allow(unused)]
     pub fn new(
         mat: Mat,
-        meta: usize,
+        meta: impl Into<Option<usize>>,
     ) -> Self {
         Self {
-            meta,
+            meta: meta.into(),
             mat,
         }
     }
@@ -33,10 +33,10 @@ impl Image {
     /// To simply create [Image] and compare it by matrix
     /// 
     /// Use `Image::new` instead
-    pub fn from(mat: Mat, meta: usize) -> Self {
+    pub fn from(mat: Mat, meta: impl Into<Option<usize>>) -> Self {
         Self {
             mat,
-            meta,
+            meta: meta.into(),
         }
     }
     ///
@@ -141,7 +141,7 @@ impl Image {
     /// - flags: IMREAD_COLOR_BGR
     /// 
     #[allow(unused)]
-    pub fn load(path: impl Into<String>, meta: usize) -> Result<Self, Error> {
+    pub fn load(path: impl Into<String>, meta: impl Into<Option<usize>>) -> Result<Self, Error> {
         let error = Error::new("Image", "load");
         let path = path.into();
         opencv::imgcodecs::imread(&path, opencv::imgcodecs::IMREAD_UNCHANGED)
@@ -176,7 +176,7 @@ impl Default for Image {
     fn default() -> Self {
         let mat = Mat::default();
         Self {
-            meta: 0,
+            meta: None,
             mat,
         }
     }
