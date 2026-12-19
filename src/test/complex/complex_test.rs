@@ -6,7 +6,7 @@ use opencv::{core::{Mat, MatTrait, MatTraitConst, Point2i, Rect, Size, Vec3b}, i
 use sal_core::{dbg::Dbg, error::Error};
 use sal_sync::{services::conf::ConfTree, sync::Owner, thread_pool::ThreadPool};
 use crate::{
-    algorithm::{
+    Rotate, algorithm::{
         AutoGamma, Context, ContextRead, Cropping, CroppingCtx, EvalResult, FastContoursCtx, FastEdgesCtx,
         FastScan, FastScanCtx, FineContoursCtx, FineEdgesCtx, FineScan, FineScanCtx, Gray, GrayCtx, Initial,
         InitialCtx, MetaCtx, RopeDefectCtx, RopeDefectKind, RopeDimensions, RopeDimensionsConf,
@@ -195,6 +195,7 @@ fn draw_rope_distortions<Branch: 'static>(dbg: &Dbg, mut img: Mat, ctx: &Context
 /// - For Pause / Resume the Camera execute:
 ///
 ///     `clear && cargo run --bin complex-test --release -- --nocapture --cam-pause`
+#[test]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     DebugSession::new()
         .filter(LogLevel::Debug)
@@ -376,7 +377,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 log::error!("{dbg} | Failed to create directory '{}': {:?}", save_dir.display(), err);
             }
 
-            let conf = std::fs::OpenOptions::new().read(true).open("src/complex-test-diod-test.yaml").unwrap();
+            let conf = std::fs::OpenOptions::new().read(true).open("src/test/complex/complex-test-diod-test.yaml").unwrap();
             let conf = ConfTree::new_root(serde_yaml::from_reader(conf).unwrap());
             let conf = Conf::new(&dbg, conf);
             let tp = ThreadPool::new(&dbg, Some(8));
@@ -395,8 +396,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 conf.normalize.cropping.width,
                                 conf.normalize.cropping.y,
                                 conf.normalize.cropping.height,
-                                Initial::new(
-                                    InitialCtx::new(),
+                                Rotate::new(
+                                    conf.normalize.rotate.unwrap_or_default(),
+                                    Initial::new(
+                                        InitialCtx::new(),
+                                    ),
+                                    true,
                                 ),
                                 true,
                             ),

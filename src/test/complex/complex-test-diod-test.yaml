@@ -1,4 +1,5 @@
 normalize:
+    rotate: 0deg           # Optional, rotate input frame by specified angle: 90deg, -90deg, 180deg, etc.
     cropping:
         x: 175              # New left edge
         y: 510              # New top edge
