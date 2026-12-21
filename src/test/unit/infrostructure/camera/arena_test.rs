@@ -2,7 +2,7 @@
 
 mod arena {
     use std::{sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc, Once}, thread, time::{Duration, Instant}};
-    use crate::{camera::CameraConf, domain::{Image, channel_unbounded}, infrostructure::arena::{AcDevice, AcSystem}};
+    use crate::{arena::{DeviceInfo, SelectedBy}, camera::CameraConf, domain::{Image, channel_unbounded}, infrostructure::arena::{AcDevice, AcSystem}};
     use sal_core::dbg::Dbg;
     use testing::stuff::max_test_duration::TestDuration;
     use debugging::session::{DebugSession, LogLevel};
@@ -89,8 +89,9 @@ mod arena {
                     match ac_system.devices() {
                         Some(devices) => {
                             log::debug!("Devices found: {}", devices);
+                            let mut devices_info = Vec::with_capacity(devices);
                             for dev in 0..devices {
-                                log::debug!("Retriving Device {}...", dev);
+                                log::debug!("Retrieving Device {}...", dev);
                                 let device_vendor = ac_system.device_vendor(dev).unwrap();
                                 let device_model = ac_system.device_model(dev).unwrap();
                                 log::trace!("Device {} model: {}", dev, device_model);
@@ -100,19 +101,21 @@ mod arena {
                                 let device_ip = ac_system.device_ip(dev).unwrap();
                                 log::trace!("Device {} IP: {}", dev, device_ip);
                                 log::info!("Device {}: {:?} | {:?} | {:?} | {:?} | {:?}", dev, device_vendor, device_model, device_serial, device_mac, device_ip);
+                                devices_info.push(DeviceInfo { mac: device_mac, ip: device_ip, index: dev, model: device_model, selected_by: SelectedBy::None });
                             }
                             let selection = 0;
+                            let info = devices_info.get(selection).unwrap();
                             let mut device = AcDevice::new(
                                 &dbg,
                                 ac_system.system,
-                                selection, conf,
+                                selection, info, conf,
                                 Some(exit_1),
                                 Default::default(),
                                 None,
                             );
                             let result = device.listen(|frame| {
                                 if let Err(err) = send.send(frame) {
-                                    log::warn!("{} | Send Error; {}", dbg, err);
+                                    log::warn!("{} | Send Error: {}", dbg, err);
                                 }
                                 frames_clone.fetch_add(1, Ordering::SeqCst);
                             });
@@ -125,7 +128,7 @@ mod arena {
                         }
                     }
                 }
-                Err(err) => panic!("{} | Error; {}", dbg, err),
+                Err(err) => panic!("{} | Error: {}", dbg, err),
             }
         });
         thread::sleep(read_time);

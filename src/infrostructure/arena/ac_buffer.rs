@@ -178,14 +178,14 @@ impl Drop for AcBuffer {
     fn drop(&mut self) {
         let err = AcErr::from(unsafe { super::bindings::acDeviceRequeueBuffer(self.device, self.input) });
         if err != AcErr::Success {
-            log::warn!("{}.drop | Error; {}", self.name, err);
+            log::warn!("{}.drop | Error: {}", self.name, err);
         };
         // !!! Images created with the image factory must be destroyed (acImageFactoryDestroy) when no longer needed;
         // !!! otherwise, memory will leak.
         if !self.decompressed.is_null() {
             let err = AcErr::from(unsafe { super::bindings::acImageFactoryDestroy(self.decompressed) });
             if err != AcErr::Success {
-                log::warn!("{}.drop | Error; {}", self.name, err);
+                log::warn!("{}.drop | Error: {}", self.name, err);
             };
         }
     }

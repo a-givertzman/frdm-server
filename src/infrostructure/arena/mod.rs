@@ -11,6 +11,7 @@ mod exposure;
 mod ffi_str;
 mod frame_rate;
 mod pixel_format;
+mod device_info;
 
 pub(super) use ac_access_mode::*;
 pub(super) use ac_buffer::*;
@@ -25,3 +26,4 @@ pub use exposure::*;
 pub(super) use ffi_str::*;
 pub use frame_rate::*;
 pub use pixel_format::*;
+pub use device_info::*;

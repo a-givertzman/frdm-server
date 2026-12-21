@@ -1,12 +1,11 @@
 use std::{sync::{atomic::{AtomicBool, Ordering}, Arc}, time::Instant};
 use sal_core::error::Error;
 use sal_sync::{kernel::state::ChangeNotify, services::entity::Name, sync::AtomicUsizeOption};
-use crate::{infrostructure::{
+use crate::{
     arena::{
-        acBuffer, acDeviceGetBuffer, acDeviceGetTLStreamNodeMap, acDeviceStartStream, acDeviceStopStream, AcAccessMode
-    },
-    camera::CameraConf,
-}, domain::Image};
+        AcAccessMode, DeviceInfo, acBuffer, acDeviceGetBuffer, acDeviceGetTLStreamNodeMap, acDeviceStartStream, acDeviceStopStream
+    }, camera::CameraConf, domain::Image,
+};
 use super::{
     AcBuffer, AcErr, AcNodeMap,
     acDevice, acNodeMap, acSystem,
@@ -34,6 +33,7 @@ enum NotifyState {
 pub struct AcDevice {
     name: Name,
     index: usize,
+    info: DeviceInfo,
     device: acDevice,
     system: acSystem,
     conf: CameraConf,
@@ -53,6 +53,7 @@ impl AcDevice {
         parent: impl Into<String>,
         system: acSystem,
         index: usize,
+        info: impl Into<DeviceInfo>,
         conf: CameraConf,
         suspend: Option<Arc<AtomicBool>>,
         meta: Arc<AtomicUsizeOption>,
@@ -62,6 +63,7 @@ impl AcDevice {
         Self {
             name,
             index,
+            info: info.into(),
             device: std::ptr::null_mut(),
             system,
             conf,
@@ -74,11 +76,18 @@ impl AcDevice {
     ///
     /// 
     pub fn listen(&mut self, on_event: impl Fn(Image)) -> Result<(), Error> {
-        log::debug!("{}.listen | Started", self.name);
+        log::debug!("{}.listen | Started ({}, {}, {})", self.name, self.info.model, self.info.mac, self.info.ip);
         unsafe {
             let err = AcErr::from(acSystemCreateDevice(self.system, self.index, &mut self.device));
             match err {
-                AcErr::Success => self.read(on_event),
+                AcErr::Success => {
+                    log::info!(
+                        "{}.listen | Device {} connected: {} | MAC {} | IP {} | selected by {}",
+                        self.name, self.info.index, self.info.model, self.info.mac, self.info.ip,
+                        self.info.selected_by,
+                    );
+                    self.read(on_event)
+                }
                 _ => {
                     Err(Error::new(&self.name, "listen").pass_with("CreateDevice Error", err.to_string()))
                 }
@@ -287,7 +296,7 @@ impl AcDevice {
         let notify = ChangeNotify::builder(&dbg, NotifyState::Offline)
             .on(NotifyState::Suspend, |_| log::info!("{dbg}.read | Suspended"))
             .on(NotifyState::Read, |_| log::info!("{dbg}.read | Receiving frames..."))
-            .on(NotifyState::Offline, |_| log::info!("{dbg}.read | Dissconnected"))
+            .on(NotifyState::Offline, |_| log::warn!("{dbg}.read | Disconnected"))
             .build();
         match self.node() {
             Ok(node_map) => {
@@ -297,12 +306,13 @@ impl AcDevice {
                 // if let Err(err) = self.factory_reset(&node_map) {
                 //     log::warn!("{}.read | Error: {}", dbg, err)
                 // }
-                log::debug!("{}.read | Pixel format prev: {}", dbg, node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}")) );
+                let prev_pxf = node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}"));
                 match node_map.set_enum_value("PixelFormat", &self.conf.pixel_format.format()) {
-                    Ok(_) => log::debug!("{}.read | PixelFormat changed to: {}", dbg, self.conf.pixel_format.format()),
+                    Ok(_) => log::debug!("{}.read | PixelFormat changed: {} -> {}",
+                        dbg, prev_pxf, node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}"))
+                    ),
                     Err(err) => log::warn!("{}.read | Set PixelFormat Error: {}", dbg, err),
                 };
-                log::debug!("{}.read | Pixel format changed to: {}", dbg, node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}")) );
                 if let Err(err) = self.set_stream_channel_packet_size(&node_map, self.conf.channel_packet_size) {
                     log::warn!("{}.read | Error: {}", dbg, err);
                 }
@@ -341,7 +351,7 @@ impl AcDevice {
                                             let err = AcErr::from(unsafe { acDeviceStartStream(self.device) });
                                             match err {
                                                 AcErr::Success => {
-                                                    log::debug!("{}.read | Retriving images...", dbg);
+                                                    log::debug!("{}.read | Retrieving images...", dbg);
                                                     let mut fps = Fps::new();
                                                     loop {
                                                         notify.add(NotifyState::Read, ());
@@ -355,7 +365,7 @@ impl AcDevice {
                                                                         match buffer.image() {
                                                                             Ok(img) => {
                                                                                 fps.add();
-                                                                                log::debug!(
+                                                                                log::trace!(
                                                                                     "{}.read | {}x{}, {:.2} MB, {} FPS{UP}{CLEARLN}{UP}\r",
                                                                                     dbg, 
                                                                                     img.width(), img.height(), 
@@ -392,13 +402,13 @@ impl AcDevice {
                                     Err(err) => Err(error.pass_with("Get TransportStreamProtocol access mode Error", err)),
                                 };
                                 if let Err(err) = node_map.set_value("AcquisitionMode", &initial_acquisition_mode) {
-                                    log::debug!("{}.read | Error return mode back: {}", dbg, err);
+                                    log::warn!("{}.read | Error return mode back: {}", dbg, err);
                                 }
                                 result
                             },
                             Err(err) => {
                                 if let Err(err) = node_map.set_value("AcquisitionMode", &initial_acquisition_mode) {
-                                    log::debug!("{}.read | Error return mode back: {}", dbg, err);
+                                    log::warn!("{}.read | Error return mode back: {}", dbg, err);
                                 }
                                 Err(error.pass_with("Set acquisition mode to 'Continuous' Error",err))
                             }
@@ -425,7 +435,7 @@ impl Drop for AcDevice {
             let err = AcErr::from(acSystemDestroyDevice(self.system, self.device));
             match err {
                 AcErr::Success => {}
-                AcErr::InvalidHandle(_) => if log::max_level() > log::LevelFilter::Trace {
+                AcErr::InvalidHandle(_) => if log::max_level() >= log::LevelFilter::Trace {
                     log::warn!("{}.drop | Warn: {}", self.name, err);
                 }
                 _ => log::error!("{}.drop | Error: {}", self.name, err),

@@ -1,8 +1,8 @@
 use std::{sync::{atomic::{AtomicBool, Ordering}, Arc}, thread::JoinHandle, time::Duration};
 use opencv::videoio::VideoCaptureTrait;
 use sal_core::{dbg::Dbg, error::Error};
-use sal_sync::{services::entity::{Name, Object}, sync::AtomicUsizeOption};
-use crate::{domain::{channel_unbounded, Receiver, Sender, Image}, infrostructure::arena::{AcDevice, AcSystem}};
+use sal_sync::{kernel::state::ChangeNotify, services::entity::{Name, Object}, sync::AtomicUsizeOption};
+use crate::{arena::{DeviceInfo, SelectedBy}, domain::{Image, Receiver, Sender, channel_unbounded}, infrostructure::arena::{AcDevice, AcSystem}};
 use super::camera_conf::CameraConf;
 ///
 /// # Description to the [Camera] class
@@ -27,7 +27,6 @@ impl Camera {
     /// - `conf` - configuration parameters
     pub fn new(meta: Arc<AtomicUsizeOption>, conf: CameraConf) -> Self {
         let dbg = Dbg::new(conf.name.parent(), conf.name.me());
-        log::trace!("{}.new | : ", dbg);
         let (send, recv) = channel_unbounded();
         Self {
             dbg,
@@ -60,19 +59,27 @@ impl Camera {
     /// 
     /// Only the first specified selector is used: if it matches no device,
     /// lower priority selectors are not tried.
-    fn select_device<'a>(
+    fn select_device(
         error: &Error,
         conf: &CameraConf,
-        devices: &'a[DeviceInfo],
-    ) -> Result<&'a DeviceInfo, Error> {
+        devices: &[DeviceInfo],
+    ) -> Result<DeviceInfo, Error> {
+        fn with_selected_by(dev: &DeviceInfo, by: SelectedBy) -> DeviceInfo {
+            let mut dev = dev.clone();
+            dev.selected_by = by;
+            dev
+        }
         match &conf.mac {
             Some(mac) => devices.iter().find(|dev| normalize_mac(&dev.mac) == normalize_mac(mac))
+                .map(|dev| with_selected_by(dev, SelectedBy::Mac))
                 .ok_or_else(|| error.err(format!("Can't find device with specified MAC-address '{mac}'"))),
             None => match &conf.address {
                 Some(ip) => devices.iter().find(|dev| dev.ip == *ip)
+                    .map(|dev| with_selected_by(dev, SelectedBy::Ip))
                     .ok_or_else(|| error.err(format!("Can't find device with specified IP-address '{ip}'"))),
                 None => match &conf.index {
                     Some(index) => devices.iter().find(|dev| dev.index == *index)
+                        .map(|dev| with_selected_by(dev, SelectedBy::Index))
                         .ok_or_else(|| error.err(format!(
                             "Can't find device with specified index '{index}', possible device indexes: {:?}",
                             devices.iter().map(|d| d.index).collect::<Vec<usize>>()
@@ -99,9 +106,18 @@ impl Camera {
         let meta = self.meta.clone();
         let exit = self.exit.clone();
         let handle = std::thread::spawn(move || {
-            log::info!("{}.read | Start", dbg);
+            log::info!("{dbg}.read | Start");
+            let notify = ChangeNotify::builder(&dbg, NotifyState::None)
+                .on(NotifyState::None, |_| {})
+                .on(NotifyState::AcSystemNotInitialized, |msg| log::warn!("{dbg}.read | {msg}"))
+                .on(NotifyState::AcSystemFailed, |msg| log::warn!("{dbg}.read | {msg}"))
+                .on(NotifyState::NoDevicesDetected, |msg| log::warn!("{dbg}.read | {msg}"))
+                .on(NotifyState::SelectionError, |msg| log::warn!("{msg}"))
+                .on(NotifyState::Disconnected, |msg| log::warn!("{dbg}.read | {msg}"))
+                .build();
+            let mut ac_system = AcSystem::new(&dbg);
+            log::info!("{dbg}.read | Arena SDK: {:?}", ac_system.version().unwrap_or("Unknown version".into()));
             loop {
-                let mut ac_system = AcSystem::new(&dbg);
                 match ac_system.run() {
                     Ok(_) => {
                         match ac_system.devices() {
@@ -110,7 +126,6 @@ impl Camera {
                                     log::debug!("{}.read | Devices found: {}", dbg, devices);
                                     let mut devices_info = Vec::with_capacity(devices);
                                     for dev in 0..devices {
-                                        // log::debug!("{}.read | Retriving Device {}...", dbg, dev);
                                         let device_vendor = ac_system.device_vendor(dev).unwrap_or_else(|err| {
                                             log::warn!("{dbg}.read | Device {dev} | Can't read Vendor, error: {:?}", err);
                                             "Vendor ?".to_string()
@@ -119,39 +134,36 @@ impl Camera {
                                             log::warn!("{dbg}.read | Device {dev} | Can't read Model, error: {:?}", err);
                                             "Model ?".to_string()
                                         });
-                                        log::trace!("{}.read | Device {} model: {}", dbg, dev, device_model);
                                         let device_serial = ac_system.device_serial(dev).unwrap_or_else(|err| {
                                             log::warn!("{dbg}.read | Device {dev} | Can't read Serial, error: {:?}", err);
                                             "Serial ?".to_string()
                                         });
-                                        log::trace!("{}.read | Device {} serial: {}", dbg, dev, device_serial);
                                         let device_mac = ac_system.device_mac(dev).unwrap_or_else(|err| {
                                             log::warn!("{dbg}.read | Device {dev} | Can't read MAC, error: {:?}", err);
                                             "MAC ?".to_string()
                                         });
-                                        log::trace!("{}.read | Device {} MAC: {}", dbg, dev, device_mac);
                                         let device_ip = ac_system.device_ip(dev).unwrap_or_else(|err| {
                                             log::warn!("{dbg}.read | Device {dev} | Can't read IP, error: {:?}", err);
                                             "IP ?".to_string()
                                         });
-                                        log::trace!("{}.read | Device {} IP: {}", dbg, dev, device_ip);
                                         let device_firmware = ac_system.device_firmware(dev).unwrap_or_else(|err| {
                                             log::warn!("{dbg}.read | Device {dev} | Can't read Firmware, error: {:?}", err);
                                             "Firmware ?".to_string()
                                         });
-                                        log::trace!("{}.read | Device {} Firmware: {}", dbg, dev, device_firmware);
                                         log::debug!(
                                             "{}.read | Device {}: {:?} | {:?} | {:?} | {:?} | {:?} | {:?}",
-                                            dbg, dev, device_vendor, device_model, device_serial, device_mac, device_ip, device_firmware);
-                                        devices_info.push(DeviceInfo { mac: device_mac, ip: device_ip, index: dev });
+                                            dbg, dev, device_vendor, device_model, device_serial, device_mac, device_ip, device_firmware,
+                                        );
+                                        devices_info.push(DeviceInfo { mac: device_mac, ip: device_ip, index: dev, model: device_model, selected_by: Default::default() });
                                     }
                                     match Self::select_device(&error, &conf, &devices_info) {
-                                        Ok(device) => {
+                                        Ok(info) => {
                                             let meta_ = meta.clone();
                                             let mut device = AcDevice::new(
                                                 &dbg,
                                                 ac_system.system,
-                                                device.index,
+                                                info.index,
+                                                &info,
                                                 conf.clone(),
                                                 Some(suspend.clone()),
                                                 meta_,
@@ -162,31 +174,27 @@ impl Camera {
                                                     log::warn!("{}.read | Send Error: {}", dbg, err);
                                                 }
                                             });
-                                            if let Err(err) = result {
-                                                log::warn!("{}.read | Error: {}", dbg, err);
+                                            match result {
+                                                Ok(_) => notify.add(NotifyState::None, "".to_string()),
+                                                Err(err) => notify.add(NotifyState::Disconnected, err.to_string()),
                                             }
                                         }
-                                        Err(err) => {
-                                            log::error!("{}", err);
-                                        }
+                                        Err(err) => notify.add(NotifyState::SelectionError, err.to_string()),
                                     }
                                 } else {
-                                    log::warn!("{}.read | No devices detected on the current network", dbg);
+                                    notify.add(NotifyState::NoDevicesDetected, "No devices detected on the current network".into());
                                 }
                             }
-                            None => {
-                                log::warn!("{}.read | No devices detected, Possible AcSystem is not executed first", dbg);
-                            }
+                            None => notify.add(NotifyState::AcSystemNotInitialized, "AcSystem is not initialized".into()),
                         }
                     }
-                    Err(err) => {
-                        log::warn!("{}.read | Error: {}", dbg, err);
-                    }
+                    Err(err) => notify.add(NotifyState::AcSystemFailed, err.to_string()),
                 }
                 std::thread::sleep(Duration::from_secs(1));
                 if exit.load(Ordering::SeqCst) {
                     break;
                 }
+                ac_system = AcSystem::new(&dbg);
             }
             log::info!("{}.read | Exit", dbg);
         });
@@ -255,8 +263,8 @@ impl Camera {
     ///
     /// Resuming receiving frames from camera
     pub fn resume(&self) {
-        log::debug!("{}.resume | Suspension mode: OFF", self.dbg);
         self.suspend.store(false, Ordering::Release);
+        log::debug!("{}.resume | Suspension mode: OFF", self.dbg);
     }
     ///
     /// Sends `Exit` signal to stop reading.
@@ -313,19 +321,20 @@ impl Iterator for CameraIntoIterator {
         self.pop_first()
     }
 }
+///
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
+enum NotifyState {
+    None,
+    AcSystemNotInitialized,
+    AcSystemFailed,
+    NoDevicesDetected,
+    SelectionError,
+    Disconnected,
+}
+
 /// Returns normalized MAC address: lowercase, without `:` and `-` separators
 fn normalize_mac(mac: &str) -> String {
     mac.to_lowercase().replace([':', '-'], "")
-}
-/// Discovered camera device info used by [Camera::select_device]
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct DeviceInfo {
-    /// Device MAC address as reported by Arena SDK, e.g. `1C:0F:AF:90:A1:71`
-    pub mac: String,
-    /// Device IP address as reported by Arena SDK, e.g. `169.254.114.161`
-    pub ip: String,
-    /// Device index in the discovery list
-    pub index: usize,
 }
 
 ///
@@ -355,20 +364,23 @@ mod tests {
         let value: serde_yaml::Value = serde_yaml::from_str(&yaml).unwrap();
         CameraConf::from_yaml("camera_test", &value)
     }
+    fn selected(dev: &DeviceInfo, by: SelectedBy) -> DeviceInfo {
+        DeviceInfo { selected_by: by, ..dev.clone() }
+    }
 
     #[test]
     fn camera_select_device() {
         let dbg = Dbg::own("camera_select_device");
         let devices = vec![
-            DeviceInfo { mac: "1C:0F:AF:90:A1:71".to_string(), ip: "169.254.114.161".to_string(), index: 0 },
-            DeviceInfo { mac: "1C:0F:AF:90:A1:72".to_string(), ip: "169.254.114.162".to_string(), index: 1 },
+            DeviceInfo { mac: "1C:0F:AF:90:A1:71".to_string(), ip: "169.254.114.161".to_string(), index: 0, model: "---".to_string(), selected_by: Default::default() },
+            DeviceInfo { mac: "1C:0F:AF:90:A1:72".to_string(), ip: "169.254.114.162".to_string(), index: 1, model: "---".to_string(), selected_by: Default::default() },
         ];
         let test_data = [
-            (1, "mac: 1c:0f:af:90:a1:71", Ok(devices[0].clone())),
-            (2, "mac: 1C:0F:AF:90:A1:72", Ok(devices[1].clone())),
-            (3, "mac: 1c0faf90a171", Ok(devices[0].clone())),
-            (4, "address: 169.254.114.162", Ok(devices[1].clone())),
-            (5, "index: 1", Ok(devices[1].clone())),
+            (1, "mac: 1c:0f:af:90:a1:71", Ok(selected(&devices[0], SelectedBy::Mac))),
+            (2, "mac: 1C:0F:AF:90:A1:72", Ok(selected(&devices[1], SelectedBy::Mac))),
+            (3, "mac: 1c0faf90a171", Ok(selected(&devices[0], SelectedBy::Mac))),
+            (4, "address: 169.254.114.162", Ok(selected(&devices[1], SelectedBy::Ip))),
+            (5, "index: 1", Ok(selected(&devices[1], SelectedBy::Index))),
             (6, "index: 2", Err(())),
             (7, "mac: 1c:0f:af:90:a1:99", Err(())),
         ];
@@ -378,7 +390,7 @@ mod tests {
             let result = Camera::select_device(&err, &conf, &devices);
             log::debug!("{dbg} | step {step} | {selection} => {result:?}");
             match (&target, &result) {
-                (Ok(target), Ok(result)) => assert_eq!(result, &target, "step {step} | {selection}\nresult: {result:?}\ntarget: {target:?}"),
+                (Ok(target), Ok(result)) => assert_eq!(result, target, "step {step} | {selection}\nresult: {result:?}\ntarget: {target:?}"),
                 (Err(_), Err(_)) => {},
                 _ => panic!("step {step} | {selection}\nresult: {result:?}\ntarget: {target:?}"),
             };
