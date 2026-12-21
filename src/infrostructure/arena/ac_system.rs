@@ -60,7 +60,6 @@ impl AcSystem {
     }
     ///
     /// Returns SDK build version
-    /// - `dev` - Index of the device
     pub fn version(&self) -> Result<String, Error> {
         unsafe {
             let mut result = FfiStr::<1024>::new();

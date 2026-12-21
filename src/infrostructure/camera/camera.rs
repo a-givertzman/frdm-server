@@ -6,7 +6,7 @@ use crate::{domain::{channel_unbounded, Receiver, Sender, Image}, infrostructure
 use super::camera_conf::CameraConf;
 ///
 /// # Description to the [Camera] class
-/// - Connecting to the IP Camra
+/// - Connecting to the GigE Vision camera
 /// - Receive frames from the `Camera`
 pub struct Camera {
     dbg: Dbg,
@@ -23,7 +23,7 @@ pub struct Camera {
 impl Camera {
     ///
     /// Returns [Camera] new instance
-    /// - [parent] - DbgId of parent entitie
+    /// - `meta` - Shared frame meta (frame number), copied into every received [Image]
     /// - `conf` - configuration parameters
     pub fn new(meta: Arc<AtomicUsizeOption>, conf: CameraConf) -> Self {
         let dbg = Dbg::new(conf.name.parent(), conf.name.me());
@@ -41,9 +41,9 @@ impl Camera {
         }
     }
     ///
-    /// Returns channel recv to access farmes from camera
+    /// Returns channel receiver to access frames from the camera
     /// - call `read` to start reading frames from camera
-    /// - call `close` to stop reading and cleen up
+    /// - call `exit` to stop reading and clean up
     pub fn stream(&mut self) -> Receiver<Image> {
         match self.recv.take() {
             Some(recv) => recv,
@@ -53,9 +53,46 @@ impl Camera {
         }
     }
     ///
-    /// Receive frames from IP camera
+    /// Returns [DeviceInfo] of the camera selected by [CameraConf] using the following priority:
+    /// 1. `conf.mac` - MAC address (case-insensitive, `:` and `-` separators are ignored)
+    /// 2. `conf.address` - IP address
+    /// 3. `conf.index` - device index in the discovery list
+    /// 
+    /// Only the first specified selector is used: if it matches no device,
+    /// lower priority selectors are not tried.
+    fn select_device<'a>(
+        error: &Error,
+        conf: &CameraConf,
+        devices: &'a[DeviceInfo],
+    ) -> Result<&'a DeviceInfo, Error> {
+        match &conf.mac {
+            Some(mac) => devices.iter().find(|dev| normalize_mac(&dev.mac) == normalize_mac(mac))
+                .ok_or_else(|| error.err(format!("Can't find device with specified MAC-address '{mac}'"))),
+            None => match &conf.address {
+                Some(ip) => devices.iter().find(|dev| dev.ip == *ip)
+                    .ok_or_else(|| error.err(format!("Can't find device with specified IP-address '{ip}'"))),
+                None => match &conf.index {
+                    Some(index) => devices.iter().find(|dev| dev.index == *index)
+                        .ok_or_else(|| error.err(format!(
+                            "Can't find device with specified index '{index}', possible device indexes: {:?}",
+                            devices.iter().map(|d| d.index).collect::<Vec<usize>>()
+                        ))),
+                    None => Err(error.err("Device mac/ip address or index - is not specified in the camera conf"))
+                }
+            }
+        }
+    }
+    ///
+    /// Receive frames from camera
+    /// 
+    /// Starts a background thread that discovers devices, selects the camera
+    /// according to [CameraConf] (`mac` -> `address` -> `index`) and receives frames.
+    /// 
+    /// On error or disconnect, discovery and selection are repeated every second
+    /// until `exit` is called.
     pub fn read(&self) -> Result<JoinHandle<()>, Error> {
         let dbg = self.dbg.clone();
+        let error = Error::new(&dbg, "read");
         let conf = self.conf.clone();
         let send = self.send.clone();
         let suspend = self.suspend.clone();
@@ -71,6 +108,7 @@ impl Camera {
                             Some(devices) => {
                                 if devices > 0 {
                                     log::debug!("{}.read | Devices found: {}", dbg, devices);
+                                    let mut devices_info = Vec::with_capacity(devices);
                                     for dev in 0..devices {
                                         // log::debug!("{}.read | Retriving Device {}...", dbg, dev);
                                         let device_vendor = ac_system.device_vendor(dev).unwrap_or_else(|err| {
@@ -105,38 +143,35 @@ impl Camera {
                                         log::debug!(
                                             "{}.read | Device {}: {:?} | {:?} | {:?} | {:?} | {:?} | {:?}",
                                             dbg, dev, device_vendor, device_model, device_serial, device_mac, device_ip, device_firmware);
+                                        devices_info.push(DeviceInfo { mac: device_mac, ip: device_ip, index: dev });
                                     }
-                                    match &conf.index {
-                                        Some(index) => {
-                                            if devices >= index + 1 {
-                                                let meta_ = meta.clone();
-                                                let mut device = AcDevice::new(
-                                                    &dbg,
-                                                    ac_system.system,
-                                                    *index,
-                                                    conf.clone(),
-                                                    Some(suspend.clone()),
-                                                    meta_,
-                                                    Some(exit.clone()),
-                                                );
-                                                let result = device.listen(|frame| {
-                                                    if let Err(err) = send.send(frame) {
-                                                        log::warn!("{}.read | Send Error: {}", dbg, err);
-                                                    }
-                                                });
-                                                if let Err(err) = result {
-                                                    log::warn!("{}.read | Error: {}", dbg, err);
+                                    match Self::select_device(&error, &conf, &devices_info) {
+                                        Ok(device) => {
+                                            let meta_ = meta.clone();
+                                            let mut device = AcDevice::new(
+                                                &dbg,
+                                                ac_system.system,
+                                                device.index,
+                                                conf.clone(),
+                                                Some(suspend.clone()),
+                                                meta_,
+                                                Some(exit.clone()),
+                                            );
+                                            let result = device.listen(|frame| {
+                                                if let Err(err) = send.send(frame) {
+                                                    log::warn!("{}.read | Send Error: {}", dbg, err);
                                                 }
-                                            } else {
-                                                log::warn!("{}.read | Specified device index '{}' out of found devices count '{}'", dbg, index, devices);
+                                            });
+                                            if let Err(err) = result {
+                                                log::warn!("{}.read | Error: {}", dbg, err);
                                             }
                                         }
-                                        None => {
-                                            log::error!("{}.read | Device index - is not specified in the camera conf", dbg);
+                                        Err(err) => {
+                                            log::error!("{}", err);
                                         }
                                     }
                                 } else {
-                                    log::warn!("{}.read | No devices detected on current network interface", dbg);
+                                    log::warn!("{}.read | No devices detected on the current network", dbg);
                                 }
                             }
                             None => {
@@ -276,5 +311,84 @@ impl Iterator for CameraIntoIterator {
     type Item = Image;
     fn next(&mut self) -> Option<Self::Item> {
         self.pop_first()
+    }
+}
+/// Returns normalized MAC address: lowercase, without `:` and `-` separators
+fn normalize_mac(mac: &str) -> String {
+    mac.to_lowercase().replace([':', '-'], "")
+}
+/// Discovered camera device info used by [Camera::select_device]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct DeviceInfo {
+    /// Device MAC address as reported by Arena SDK, e.g. `1C:0F:AF:90:A1:71`
+    pub mac: String,
+    /// Device IP address as reported by Arena SDK, e.g. `169.254.114.161`
+    pub ip: String,
+    /// Device index in the discovery list
+    pub index: usize,
+}
+
+///
+/// Unit tests for device selection
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    ///
+    /// Builds [CameraConf] with the specified device selection lines
+    fn camera_conf_from(selection: &str) -> CameraConf {
+        let yaml = format!(r#"
+    camera Camera1:
+        fps: Min
+        resolution:
+            width: 1200
+            height: 800
+        {selection}
+        pixel-format: BayerBG8
+        exposure:
+            auto: Off
+            time: 5000
+        auto-packet-size: true
+        channel-packet-size: Min
+        resend-packet: false
+    "#);
+        let value: serde_yaml::Value = serde_yaml::from_str(&yaml).unwrap();
+        CameraConf::from_yaml("camera_test", &value)
+    }
+
+    #[test]
+    fn camera_select_device() {
+        let dbg = Dbg::own("camera_select_device");
+        let devices = vec![
+            DeviceInfo { mac: "1C:0F:AF:90:A1:71".to_string(), ip: "169.254.114.161".to_string(), index: 0 },
+            DeviceInfo { mac: "1C:0F:AF:90:A1:72".to_string(), ip: "169.254.114.162".to_string(), index: 1 },
+        ];
+        let test_data = [
+            (1, "mac: 1c:0f:af:90:a1:71", Ok(devices[0].clone())),
+            (2, "mac: 1C:0F:AF:90:A1:72", Ok(devices[1].clone())),
+            (3, "mac: 1c0faf90a171", Ok(devices[0].clone())),
+            (4, "address: 169.254.114.162", Ok(devices[1].clone())),
+            (5, "index: 1", Ok(devices[1].clone())),
+            (6, "index: 2", Err(())),
+            (7, "mac: 1c:0f:af:90:a1:99", Err(())),
+        ];
+        let err = Error::new("Camera-test", "camera_select_device");
+        for (step, selection, target) in test_data {
+            let conf = camera_conf_from(selection);
+            let result = Camera::select_device(&err, &conf, &devices);
+            log::debug!("{dbg} | step {step} | {selection} => {result:?}");
+            match (&target, &result) {
+                (Ok(target), Ok(result)) => assert_eq!(result, &target, "step {step} | {selection}\nresult: {result:?}\ntarget: {target:?}"),
+                (Err(_), Err(_)) => {},
+                _ => panic!("step {step} | {selection}\nresult: {result:?}\ntarget: {target:?}"),
+            };
+        }
+        // Если задан MAC, поиск по индексу не выполняется
+        let mut conf = camera_conf_from("mac: 1c:0f:af:90:a1:99");
+        conf.index = Some(0);
+        assert!(Camera::select_device(&err, &conf, &devices).is_err());
+        // Если не задан ни mac, ни address, ни index
+        let conf = camera_conf_from("# no selection");
+        assert!(Camera::select_device(&err, &conf, &devices).is_err());
     }
 }

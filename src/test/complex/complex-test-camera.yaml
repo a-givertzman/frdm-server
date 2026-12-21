@@ -3,8 +3,12 @@ service Camera Camera1:
     resolution: 
         width: 1920
         height: 1080
-    index: 0
-    # address: 192.168.10.12:2020
+
+    # Camera selection, priority: mac -> address -> index
+    # mac: 1c:0f:af:90:a1:71    # Preferred: camera MAC address
+    # address: 192.168.10.12    # Alternative: camera IP address
+    index: 0                    # Fallback: device index in discovery order
+
     # Mono8/10/12/16, Bayer8/10/12/16, RGB8, BGR8, YCbCr8, YCbCr411, YUV422, YUV411 | Default and fastest BayerRG8
     # pixel-format:  Mono8
     # pixel-format:  BayerRG8

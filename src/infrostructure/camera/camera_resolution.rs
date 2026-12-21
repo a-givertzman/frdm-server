@@ -13,7 +13,7 @@ pub struct CameraResolution {
 //
 impl CameraResolution{
     ///
-    /// reads IP camera resolution from yaml
+    /// reads camera resolution from yaml
     pub fn new(parent: impl Into<String>, conf: &ConfTree) -> Self {
         log::trace!("{}/CameraConf.new | conf_tree: {:?}", parent.into(), conf);
         serde_yaml::from_value(conf.conf.clone()).unwrap()

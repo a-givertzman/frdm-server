@@ -54,7 +54,7 @@ fn camera_conf() {
                     width: 1200
                     height: 800
                 index: 0
-                address: 192.168.10.12:2020
+                address: 192.168.10.12
                 pixel-format: BayerBG8        # Mono8/10/12/16, BayerBG8/10/12/16, RGB8, BGR8, YCbCr8, YCbCr411, YUV422, YUV411
                 exposure:
                     auto: Off               # Off / Continuous
@@ -72,7 +72,8 @@ fn camera_conf() {
                     height: 800,
                 },
                 index: Some(0),
-                address: Some("192.168.10.12:2020".parse().unwrap()),
+                mac: None,
+                address: Some("192.168.10.12".to_string()),
                 pixel_format: PixelFormat::BayerBG8,
                 exposure: Exposure::new(ExposureAuto::Off, 5000.0),
                 auto_packet_size: true,
@@ -89,7 +90,7 @@ fn camera_conf() {
                         width: 1200
                         height: 800
                     index: 0
-                    address: 192.168.10.12:2020
+                    address: 192.168.10.12
                     pixel-format: BayerBG8        # Mono8/10/12/16, BayerBG8/10/12/16, RGB8, BGR8, YCbCr8, YCbCr411, YUV422, YUV411
                     exposure:
                         auto: Off               # Off / Continuous
@@ -107,7 +108,8 @@ fn camera_conf() {
                     height: 800,
                 },
                 index: Some(0),
-                address: Some("192.168.10.12:2020".parse().unwrap()),
+                mac: None,
+                address: Some("192.168.10.12".to_string()),
                 pixel_format: PixelFormat::BayerBG8,
                 exposure: Exposure::new(ExposureAuto::Off, 5000.0),
                 auto_packet_size: true,
@@ -124,7 +126,7 @@ fn camera_conf() {
                         width: 1200
                         height: 800
                     index: 0
-                    address: 192.168.10.12:2020
+                    address: 192.168.10.12
                     pixel-format: BayerBG8        # Mono8/10/12/16, BayerBG8/10/12/16, RGB8, BGR8, YCbCr8, YCbCr411, YUV422, YUV411
                     exposure:
                         auto: Off               # Off / Continuous
@@ -142,7 +144,8 @@ fn camera_conf() {
                     height: 800,
                 },
                 index: Some(0),
-                address: Some("192.168.10.12:2020".parse().unwrap()),
+                mac: None,
+                address: Some("192.168.10.12".to_string()),
                 pixel_format: PixelFormat::BayerBG8,
                 exposure: Exposure::new(ExposureAuto::Off, 5000.0),
                 auto_packet_size: true,
@@ -183,7 +186,8 @@ fn video(){
                     height: 800,
                 },
                 index: Some(0),
-                address: Some("192.168.10.12:2020".parse().unwrap()),
+                mac: None,
+                address: Some("192.168.10.12".to_string()),
                 pixel_format: PixelFormat::BayerBG8,
                 exposure: Exposure::new(ExposureAuto::Off, 5000.0),
                 auto_packet_size: true,

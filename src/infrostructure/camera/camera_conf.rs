@@ -1,28 +1,38 @@
-use std::{fs, net::SocketAddr, str::FromStr};
+use std::{fs, str::FromStr};
 use sal_core::dbg::Dbg;
 use sal_sync::services::{conf::{ConfCustomKeywd, ConfTree, ConfTreeGet}, entity::Name};
 use crate::infrostructure::arena::{ChannelPacketSize, Exposure, FrameRate, PixelFormat};
 use super::camera_resolution::CameraResolution;
 ///
-/// Configuration parameters for ip [Camera] class
+/// Configuration parameters for the GigE Vision [Camera] class
+///
+/// Device selection priority: `mac` -> `address` -> `index`.
+/// Only the first specified selector is used.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CameraConf {
     pub name: Name,
     ///
-    /// Rame Rate (frames per second)
+    /// Frame Rate (frames per second)
     /// - `Min` - Minimum supported
     /// - `Max` - Maximum supported
     /// - `Val` - User specified value, FPS
     pub fps: FrameRate,
     ///
-    /// Camera cesolution setting
+    /// Camera resolution setting
     pub resolution: CameraResolution,
     ///
-    /// Camera index, if IP addres is dynamic or unknown
-    pub index: Option<usize>,
+    /// Camera MAC address. Preferred connection method.
+    /// Case-insensitive, separators `:` and `-` are allowed,
+    /// e.g. `1c:0f:af:90:a1:71`, `1C-0F-AF-90-A1-71` or `1c0faf90a171`
+    pub mac: Option<String>,
     ///
-    /// Ip and port address of the camera, if specified statically
-    pub address: Option<SocketAddr>,
+    /// Camera IP address (IPv4, without port). Alternative connection method,
+    /// used when `mac` is not specified.
+    pub address: Option<String>,
+    ///
+    /// Device index in the discovery order.
+    /// Fallback, used only when `mac` and `address` are not specified
+    pub index: Option<usize>,
     ///
     /// Pixel format
     /// - Mono8/10/12/16,
@@ -70,22 +80,33 @@ pub struct CameraConf {
 	///    and redeliver the missing packet in the correct order.
     pub resend_packet: bool,
     ///
-    /// Frames can be read from the files if specified
+    /// Frames can be read from the files if specified.
+    /// Not used by [Camera::read], see [Camera::from_video] and [Camera::from_images]
     pub from_path: Option<String>,
 }
 //
 //
 impl CameraConf {
     ///
-    /// Returns config from serde_yaml::Value of following format:
+    /// Returns config from [ConfTree] of the following format.
+    /// 
+    /// Fields `fps`, `resolution`, `pixel-format`, `exposure`, `auto-packet-size`,
+    /// `channel-packet-size`, `resend-packet` are required.
+    /// 
+    /// At least one of `mac`, `address`, `index` must be specified.
+    ///
     /// ```yaml
     /// camera Camera1:
     ///     fps: Max                    # Max / Min / 30.0
     ///     resolution: 
     ///         width: 1200
     ///         height: 800
-    ///     index: 0
-    ///     # address: 192.168.10.12:2020
+    /// 
+    ///     # Camera selection, priority: mac -> address -> index
+    ///     mac: 1c:0f:af:90:a1:71      # Preferred: camera MAC address
+    ///     # address: 169.254.114.161  # Alternative: camera IP address (no port)
+    ///     # index: 0                  # Fallback: device index in discovery order
+    /// 
     ///     pixel-format: BayerRG8          # Mono8/10/12/16, Bayer8/10/12/16, RGB8, BGR8, YCbCr8, YCbCr411, YUV422, YUV411 | Default and fastest BayerRG8
     ///     exposure:
     ///         auto: Continuous                   # Off / Continuous
@@ -115,6 +136,7 @@ impl CameraConf {
                     fps: FrameRate::Min,
                     resolution: CameraResolution::default(),
                     index: None,
+                    mac: None,
                     address: None,
                     pixel_format: PixelFormat::Mono8,
                     exposure: Exposure::default(),
@@ -133,7 +155,9 @@ impl CameraConf {
                 log::trace!("{}.new | resolution: {:?}", dbg, resolution);
                 let index = conf.get("index").map(|ix: u64| ix as usize);
                 log::trace!("{}.new | index: {:?}", dbg, index);
-                let address: Option<SocketAddr> = conf.get("address").map(|addr: String| addr.parse().unwrap());
+                let mac: Option<String> = conf.get("mac").map(|mac: String| mac.to_lowercase());
+                log::trace!("{}.new | mac: {:?}", dbg, mac);
+                let address: Option<String> = conf.get("address");
                 log::trace!("{}.new | address: {:?}", dbg, address);
                 let pixel_format = conf.get("pixel-format").unwrap();
                 let pixel_format: PixelFormat = serde_yaml::from_value(pixel_format).unwrap();
@@ -153,6 +177,7 @@ impl CameraConf {
                     fps, 
                     resolution, 
                     index,
+                    mac,
                     address,
                     pixel_format,
                     exposure,

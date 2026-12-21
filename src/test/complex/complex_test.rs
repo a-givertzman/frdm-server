@@ -190,9 +190,9 @@ fn draw_rope_distortions<Branch: 'static>(dbg: &Dbg, mut img: Mat, ctx: &Context
 ///
 /// - For basic test execute:
 ///
-///     `clear && cargo run --bin complex-test --release -- --nocapture`
+///     `cargo test --release complex_test::main -- --nocapture`
 ///
-/// - For Pause / Resume the Camera execute:
+/// - For Pause / Resume the Camera, see the `--cam-pause` handling in the code
 ///
 ///     `clear && cargo run --bin complex-test --release -- --nocapture --cam-pause`
 #[test]

@@ -48,7 +48,7 @@ mod arena {
                     width: 1200
                     height: 800
                 index: 0
-                # address: 192.168.10.12:2020
+                # address: 192.168.10.12
                 pixel-format: BayerRG8          # Mono8/10/12/16, BayerRG8/10/12/16, RGB8, BGR8, YCbCr8, YCbCr411, YUV422, YUV411 | Default and fastest BayerRG8
                 exposure:
                     auto: Off                   # Off / Continuous
