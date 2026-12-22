@@ -1,12 +1,11 @@
 use std::{sync::{atomic::{AtomicBool, Ordering}, Arc}, time::Instant};
 use sal_core::error::Error;
-use sal_sync::services::entity::Name;
-use crate::{infrostructure::{
+use sal_sync::{kernel::state::ChangeNotify, services::entity::Name, sync::AtomicUsizeOption};
+use crate::{
     arena::{
-        acBuffer, acDeviceGetBuffer, acDeviceGetTLStreamNodeMap, acDeviceStartStream, acDeviceStopStream, AcAccessMode
-    },
-    camera::CameraConf,
-}, domain::Image};
+        AcAccessMode, DeviceInfo, acBuffer, acDeviceGetBuffer, acDeviceGetTLStreamNodeMap, acDeviceStartStream, acDeviceStopStream
+    }, camera::CameraConf, domain::Image,
+};
 use super::{
     AcBuffer, AcErr, AcNodeMap,
     acDevice, acNodeMap, acSystem,
@@ -21,17 +20,27 @@ use super::{
 const UP: &str = "\x1b[1A";
 /// Clear line
 const CLEARLN: &str = "\x1b[2K";
-
+///
+///
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
+enum NotifyState {
+    Read,
+    Suspend,
+    Offline,
+}
 ///
 /// Represents a Arena SDK device, used to configure and stream a device.
 pub struct AcDevice {
     name: Name,
     index: usize,
+    info: DeviceInfo,
     device: acDevice,
     system: acSystem,
     conf: CameraConf,
     // Maximum time to wait for an image buffer
     image_timeout: u64,
+    suspend: Arc<AtomicBool>,
+    meta: Arc<AtomicUsizeOption>,
     exit: Arc<AtomicBool>,
 }
 //
@@ -44,28 +53,41 @@ impl AcDevice {
         parent: impl Into<String>,
         system: acSystem,
         index: usize,
+        info: impl Into<DeviceInfo>,
         conf: CameraConf,
+        suspend: Option<Arc<AtomicBool>>,
+        meta: Arc<AtomicUsizeOption>,
         exit: Option<Arc<AtomicBool>>,
     ) -> Self {
         let name = Name::new(parent.into(), format!("AcDevice({index})"));
         Self {
             name,
             index,
+            info: info.into(),
             device: std::ptr::null_mut(),
             system,
             conf,
             image_timeout: 3000,
+            suspend: suspend.unwrap_or(Arc::new(AtomicBool::new(false))),
+            meta,
             exit: exit.unwrap_or(Arc::new(AtomicBool::new(false))),
         }
     }
     ///
     /// 
     pub fn listen(&mut self, on_event: impl Fn(Image)) -> Result<(), Error> {
-        log::debug!("{}.listen | Started", self.name);
+        log::debug!("{}.listen | Started ({}, {}, {})", self.name, self.info.model, self.info.mac, self.info.ip);
         unsafe {
             let err = AcErr::from(acSystemCreateDevice(self.system, self.index, &mut self.device));
             match err {
-                AcErr::Success => self.read(on_event),
+                AcErr::Success => {
+                    log::info!(
+                        "{}.listen | Device {} connected: {} | MAC {} | IP {} | selected by {}",
+                        self.name, self.info.index, self.info.model, self.info.mac, self.info.ip,
+                        self.info.selected_by,
+                    );
+                    self.read(on_event)
+                }
                 _ => {
                     Err(Error::new(&self.name, "listen").pass_with("CreateDevice Error", err.to_string()))
                 }
@@ -104,7 +126,7 @@ impl AcDevice {
         if err != AcErr::Success {
             return Err(Error::new(&self.name, "get_buffer").pass(err.to_string()));
         }
-        Ok(AcBuffer::new(&self.name, self.device, buffer, self.conf.pixel_format))
+        Ok(AcBuffer::new(&self.name, self.device, buffer, self.conf.pixel_format, self.meta.load()))
     }
     ///
     /// Set acquisition frame rate, FPS
@@ -247,20 +269,35 @@ impl AcDevice {
     //     }
     // }
     ///
+    /// Suspending receiving frames from camera
+    pub fn suspend(&self) {
+        self.suspend.store(true, Ordering::Release);
+    }
+    ///
+    /// Resuming receiving frames from camera
+    pub fn resume(&self) {
+        self.suspend.store(false, Ordering::Release);
+    }
+    ///
     /// Image acquisition
-    /// (1) sets acquisition mode
-    /// (2) sets buffer handling mode
-    /// (3) set transport stream protocol to TCP
-    /// (4) starts the stream
-    /// (5) gets a number of images
-    /// (6) prints information from images
-    /// (7) requeues buffers
-    /// (8) stops the stream
+    /// 1. sets acquisition mode
+    /// 2. sets buffer handling mode
+    /// 3. set transport stream protocol to TCP
+    /// 4. starts the stream
+    /// 5. gets a number of images
+    /// 6. prints information from images
+    /// 7. requeues buffers
+    /// 8. stops the stream
     fn read(&self, on_event: impl Fn(Image)) -> Result<(), Error> {
         let dbg = self.name.join();
         let error = Error::new(&dbg, "read");
         let exit = self.exit.clone();
         log::debug!("{}.read | Get node map...", dbg);
+        let notify = ChangeNotify::builder(&dbg, NotifyState::Offline)
+            .on(NotifyState::Suspend, |_| log::info!("{dbg}.read | Suspended"))
+            .on(NotifyState::Read, |_| log::info!("{dbg}.read | Receiving frames..."))
+            .on(NotifyState::Offline, |_| log::warn!("{dbg}.read | Disconnected"))
+            .build();
         match self.node() {
             Ok(node_map) => {
                 log::debug!("{}.read | Get node map - Ok", dbg);
@@ -269,12 +306,13 @@ impl AcDevice {
                 // if let Err(err) = self.factory_reset(&node_map) {
                 //     log::warn!("{}.read | Error: {}", dbg, err)
                 // }
-                log::debug!("{}.read | Pixel format prev: {}", dbg, node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}")) );
+                let prev_pxf = node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}"));
                 match node_map.set_enum_value("PixelFormat", &self.conf.pixel_format.format()) {
-                    Ok(_) => log::debug!("{}.read | PixelFormat changed to: {}", dbg, self.conf.pixel_format.format()),
+                    Ok(_) => log::debug!("{}.read | PixelFormat changed: {} -> {}",
+                        dbg, prev_pxf, node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}"))
+                    ),
                     Err(err) => log::warn!("{}.read | Set PixelFormat Error: {}", dbg, err),
                 };
-                log::debug!("{}.read | Pixel format changed to: {}", dbg, node_map.get_enum_value("PixelFormat").map_or_else(|err| format!("{err}"), |v| format!("{v}")) );
                 if let Err(err) = self.set_stream_channel_packet_size(&node_map, self.conf.channel_packet_size) {
                     log::warn!("{}.read | Error: {}", dbg, err);
                 }
@@ -313,33 +351,39 @@ impl AcDevice {
                                             let err = AcErr::from(unsafe { acDeviceStartStream(self.device) });
                                             match err {
                                                 AcErr::Success => {
-                                                    log::debug!("{}.read | Retriving images...", dbg);
+                                                    log::debug!("{}.read | Retrieving images...", dbg);
                                                     let mut fps = Fps::new();
                                                     loop {
-                                                        log::trace!("{}.read | Read image...", dbg);
-                                                        println!("");
-                                                        match self.get_buffer() {
-                                                            Ok(mut buffer) => {
-                                                                match buffer.image() {
-                                                                    Ok(img) => {
-                                                                        fps.add();
-                                                                        log::debug!(
-                                                                            "{}.read | {}x{}, {:.2} MB, {} FPS{UP}{CLEARLN}{UP}\r",
-                                                                            dbg, 
-                                                                            img.width, img.height, 
-                                                                            (img.bytes as f64) / 1048576.0,
-                                                                            fps,
-                                                                        );
-                                                                        (on_event)(img)
+                                                        notify.add(NotifyState::Read, ());
+                                                        match self.suspend.load(Ordering::Acquire) {
+                                                            true => notify.add(NotifyState::Suspend, ()),
+                                                            false => {
+                                                                log::trace!("{}.read | Read image...", dbg);
+                                                                notify.add(NotifyState::Read, ());
+                                                                match self.get_buffer() {
+                                                                    Ok(mut buffer) => {
+                                                                        match buffer.image() {
+                                                                            Ok(img) => {
+                                                                                fps.add();
+                                                                                log::trace!(
+                                                                                    "{}.read | {}x{}, {:.2} MB, {} FPS{UP}{CLEARLN}{UP}\r",
+                                                                                    dbg, 
+                                                                                    img.width(), img.height(), 
+                                                                                    (img.size() as f64) / 1048576.0,
+                                                                                    fps,
+                                                                                );
+                                                                                (on_event)(img)
+                                                                            }
+                                                                            Err(err) => log::warn!("{}.read | Error: {}", dbg, err),
+                                                                        }
                                                                     }
-                                                                    Err(err) => log::warn!("{}.read | Error: {}", dbg, err),
-                                                                }
+                                                                    Err(err) => {
+                                                                        log::warn!("{}.read | Error: {}", dbg, err);
+                                                                        break;
+                                                                    }
+                                                                };
                                                             }
-                                                            Err(err) => {
-                                                                log::warn!("{}.read | Error: {}", dbg, err);
-                                                                break;
-                                                            }
-                                                        };
+                                                        }
                                                         if exit.load(Ordering::SeqCst) {
                                                             break;
                                                         }
@@ -358,13 +402,13 @@ impl AcDevice {
                                     Err(err) => Err(error.pass_with("Get TransportStreamProtocol access mode Error", err)),
                                 };
                                 if let Err(err) = node_map.set_value("AcquisitionMode", &initial_acquisition_mode) {
-                                    log::debug!("{}.read | Error return mode back: {}", dbg, err);
+                                    log::warn!("{}.read | Error return mode back: {}", dbg, err);
                                 }
                                 result
                             },
                             Err(err) => {
                                 if let Err(err) = node_map.set_value("AcquisitionMode", &initial_acquisition_mode) {
-                                    log::debug!("{}.read | Error return mode back: {}", dbg, err);
+                                    log::warn!("{}.read | Error return mode back: {}", dbg, err);
                                 }
                                 Err(error.pass_with("Set acquisition mode to 'Continuous' Error",err))
                             }
@@ -391,7 +435,7 @@ impl Drop for AcDevice {
             let err = AcErr::from(acSystemDestroyDevice(self.system, self.device));
             match err {
                 AcErr::Success => {}
-                AcErr::InvalidHandle(_) => if log::max_level() > log::LevelFilter::Trace {
+                AcErr::InvalidHandle(_) => if log::max_level() >= log::LevelFilter::Trace {
                     log::warn!("{}.drop | Warn: {}", self.name, err);
                 }
                 _ => log::error!("{}.drop | Error: {}", self.name, err),
