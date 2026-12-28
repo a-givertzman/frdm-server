@@ -6,7 +6,7 @@ use opencv::{core::{Mat, MatTrait, MatTraitConst, Point2i, Rect, Size, Vec3b}, i
 use sal_core::{dbg::Dbg, error::Error};
 use sal_sync::{services::conf::ConfTree, sync::Owner, thread_pool::ThreadPool};
 use crate::{
-    Rotate, algorithm::{
+    AutoGammaCtx, Rotate, algorithm::{
         AutoGamma, Context, ContextRead, Cropping, CroppingCtx, EvalResult, FastContoursCtx, FastEdgesCtx,
         FastScan, FastScanCtx, FineContoursCtx, FineEdgesCtx, FineScan, FineScanCtx, Gray, GrayCtx, Initial,
         InitialCtx, MetaCtx, RopeDefectCtx, RopeDefectKind, RopeDimensions, RopeDimensionsConf,
@@ -352,11 +352,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let w_source = "Source";
             let w_crop = "Cropped";
             let w_gray = "Gray";
+            let w_color = "Color";
             let w_fast_contours = "Fast Contours";
             let w_fine_contours = "Fine Contours";
             let w_fast = "Fast Scan";
             let w_fine = "Fine Scan";
-            for window in [w_source, w_crop, w_gray, w_fast_contours, w_fine_contours, w_fast, w_fine] {
+            for window in [w_source, w_crop, w_gray, w_color, w_fast_contours, w_fine_contours, w_fast, w_fine] {
                 if let Err(err) = opencv::highgui::named_window(window, opencv::highgui::WINDOW_NORMAL) {
                     log::warn!("{dbg} | Create Window Error: {}", err);
                 }
@@ -423,6 +424,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let result_meta: &MetaCtx = ctx.read();
                 assert!(*result_meta == frame_new.meta, "{dbg} | \nresult: {:?}\ntarget: {:?}", result_meta, frame_new.meta);
                 let gray: &GrayCtx = ctx.read();
+                let color: &AutoGammaCtx = ctx.read();
                 let crop: &CroppingCtx = ctx.read();
                 let fast_contours_ctx: &FastContoursCtx = ctx.read();
                 let fine_contours_ctx: &FineContoursCtx = ctx.read();
@@ -455,6 +457,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 if !crop.empty() { opencv::highgui::imshow(w_crop, &crop).unwrap(); }
                 if !gray.frame.mat.empty() { opencv::highgui::imshow(w_gray, &gray.frame.mat).unwrap(); }
+                if !color.result.mat.empty() { opencv::highgui::imshow(w_color, &color.result.mat).unwrap(); }
                 if !fast_contours_ctx.result.mat.empty() { opencv::highgui::imshow(w_fast_contours, &fast_contours_ctx.result.mat).unwrap(); }
                 if !fine_contours_ctx.result.mat.empty() { opencv::highgui::imshow(w_fine_contours, &fine_contours_ctx.result.mat).unwrap(); }
                 if !fast_ctx.union.frame.mat.empty() { opencv::highgui::imshow(w_fast, &fast_ctx.union.frame.mat).unwrap(); }
