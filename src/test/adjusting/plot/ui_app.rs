@@ -409,7 +409,7 @@ impl UiApp {
 //
 //
 impl eframe::App for UiApp {
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
     //     todo!()
     // }
 

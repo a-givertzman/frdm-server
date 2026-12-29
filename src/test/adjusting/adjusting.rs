@@ -31,13 +31,13 @@ fn main() {
 }
 ///
 /// Event buildeer for `eframe::run_native`
-#[cfg(not(feature = "plot"))]
+// #[cfg(not(feature = "plot"))]
 fn event_loop_builder() -> Option<Box<dyn FnOnce(&mut EventLoopBuilder<UserEvent>)>> {
     Some(Box::new(|event_loop_builder| {
         winit::platform::x11::EventLoopBuilderExtX11::with_any_thread(event_loop_builder, true);
     }))
 }
-#[cfg(feature = "plot")]
-fn event_loop_builder() -> Option<Box<dyn FnOnce(&mut EventLoopBuilder<UserEvent>)>> {
-    None
-}
+// #[cfg(feature = "plot")]
+// fn event_loop_builder() -> Option<Box<dyn FnOnce(&mut EventLoopBuilder<UserEvent>)>> {
+//     None
+// }

@@ -1,7 +1,5 @@
 use std::{any::TypeId, fs, path::Path};
-use crossterm::event::{KeyEventKind, KeyEventState};
 use debugging::session::{DebugSession, LogLevel};
-use egui::epaint::image;
 use opencv::{core::{Mat, MatTrait, MatTraitConst, Point2i, Rect, Size, Vec3b}, imgproc::{self, LineTypes}};
 use sal_core::{dbg::Dbg, error::Error};
 use sal_sync::{services::conf::ConfTree, sync::Owner, thread_pool::ThreadPool};
