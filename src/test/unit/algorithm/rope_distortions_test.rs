@@ -72,9 +72,18 @@ fn eval() {
                 ],
             ),
             vec![
-                Bend::from([50,130, 50,20]),
-                Bend::from([60,135, 60,15]),
-                Bend::from([70,130, 70,20]),
+                Bend {
+                    upper: vec![
+                        Dot { x: 50, y: 130 },
+                        Dot { x: 60, y: 135 },
+                        Dot { x: 70, y: 130 },
+                    ],
+                    lower: vec![
+                        Dot { x: 50, y: 20 },
+                        Dot { x: 60, y: 15 },
+                        Dot { x: 70, y: 20 },
+                    ],
+                },
             ]
         )
     ];
