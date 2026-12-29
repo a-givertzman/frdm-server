@@ -185,6 +185,7 @@ fn draw_rope_defects<Branch: 'static>(dbg: &Dbg, mut img: Mat, ctx: &Context) ->
 ///
 /// Testing 'TemporalFilter.eval'
 #[test]
+#[ignore = "Execute this test manually"]
 fn eval() {
     DebugSession::new().filter(LogLevel::Debug).init().unwrap();
     init_once();

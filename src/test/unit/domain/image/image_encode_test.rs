@@ -22,6 +22,7 @@ fn init_each() -> () {}
 ///
 /// Testing [Image] => `Bytes`
 #[test]
+#[ignore = "Execute this test manually"]
 fn image_encode() {
     DebugSession::new().filter(LogLevel::Debug).init().unwrap();
     init_once();

@@ -190,12 +190,13 @@ fn draw_rope_distortions<Branch: 'static>(dbg: &Dbg, mut img: Mat, ctx: &Context
 ///
 /// - For basic test execute:
 ///
-///     `cargo test --release complex_test::main -- --nocapture`
+///     `cargo test --release complex_test::main -- --nocapture --ignored`
 ///
 /// - For Pause / Resume the Camera, see the `--cam-pause` handling in the code
 ///
-///     `clear && cargo run --bin complex-test --release -- --nocapture --cam-pause`
+///     `cargo test --release complex-test::main -- --nocapture --ignored --cam-pause`
 #[test]
+#[ignore = "Execute this test manually"]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     DebugSession::new()
         .filter(LogLevel::Debug)

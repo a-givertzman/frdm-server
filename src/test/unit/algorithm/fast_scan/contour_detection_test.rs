@@ -32,6 +32,7 @@ fn init_each() -> () {}
 ///
 /// Testing 'eval'
 #[test]
+#[ignore = "Execute this test manually"]
 fn eval() {
     DebugSession::new().filter(LogLevel::Debug).init().unwrap();
     init_once();

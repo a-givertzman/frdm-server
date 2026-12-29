@@ -1,4 +1,4 @@
-use debugging::session::{Backtrace, DebugSession, LogLevel};
+use debugging::session::{DebugSession, LogLevel};
 use eframe::{EventLoopBuilder, UserEvent};
 use sal_core::dbg::Dbg;
 use crate::
@@ -7,6 +7,7 @@ use crate::
 ///
 /// Application entry point
 #[test]
+#[ignore = "Execute this test manually"]
 fn main() {
     DebugSession::new().filter(LogLevel::Debug).init().unwrap();
     let dbg = Dbg::own("main");

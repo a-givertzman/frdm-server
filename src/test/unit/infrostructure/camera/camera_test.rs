@@ -35,6 +35,7 @@ fn init_each() -> () {}
 ///
 /// Testing read from USB
 #[test]
+#[ignore = "Execute this test manually"]
 fn camera_conf() {
     // DebugSession::new().filter(LogLevel::Debug).init();
     Builder::new().filter(None, LevelFilter::Debug).init();

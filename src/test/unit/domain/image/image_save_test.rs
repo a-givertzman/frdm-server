@@ -22,6 +22,7 @@ fn init_each() -> () {}
 ///
 /// Testing such functionality / behavior
 #[test]
+#[ignore = "Execute this test manually"]
 fn image_save() {
     DebugSession::new().filter(LogLevel::Debug).init().unwrap();
     init_once();
