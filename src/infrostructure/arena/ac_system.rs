@@ -28,7 +28,7 @@ impl AcSystem {
     /// 
     pub fn run(&mut self) -> Result<(), Error> {
         let error = Error::new(&self.name, "run");
-        log::info!("{}.run | Arena SDK: {:?}", self.name, self.version().unwrap_or("Error get version".into()));
+        log::trace!("{}.run | Arena SDK: {:?}", self.name, self.version().unwrap_or("Error get version".into()));
         unsafe {
             let err = AcErr::from(acOpenSystem(&mut self.system));
             match err {
@@ -60,7 +60,6 @@ impl AcSystem {
     }
     ///
     /// Returns SDK build version
-    /// - `dev` - Index of the device
     pub fn version(&self) -> Result<String, Error> {
         unsafe {
             let mut result = FfiStr::<1024>::new();
@@ -83,7 +82,7 @@ impl AcSystem {
             log::trace!("{}.device_vendor | Device {}...", self.name, dev);
             let err = AcErr::from(super::bindings::acSystemGetDeviceVendor(self.system, dev, result.as_mut_ptr() as *mut i8, &mut result.len));
             let result = result.to_string();
-            log::trace!("{}.device_vendor | Device {} Model: {:?}", self.name, dev, result);
+            log::trace!("{}.device_vendor | Device {} Vendor: {:?}", self.name, dev, result);
             match err {
                 AcErr::Success => Ok(result),
                 _ => Err(Error::new(&self.name, "device_vendor").err(err)),
